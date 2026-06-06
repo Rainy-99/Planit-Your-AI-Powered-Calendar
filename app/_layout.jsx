@@ -1,0 +1,63 @@
+// app/_layout.jsx
+import 'react-native-get-random-values';
+import { useEffect } from 'react';
+import { Stack } from 'expo-router';
+import { PaperProvider } from 'react-native-paper';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { StatusBar } from 'expo-status-bar';
+import { StyleSheet } from 'react-native';
+import { useSettingsStore } from '../store/settingsStore';
+import { useEventStore } from '../store/eventStore';
+import { useTaskStore } from '../store/taskStore';
+import { subscribeAuthState } from '../services/auth';
+import { getOrCreateGuestId } from '../lib/guestId';
+import { LightTheme, DarkTheme } from '../constants/theme';
+
+export default function RootLayout() {
+  const darkMode = useSettingsStore((s) => s.darkMode);
+  const theme = darkMode ? DarkTheme : LightTheme;
+
+  useEffect(() => {
+    // Init guest ID
+    (async () => {
+      const guestId = await getOrCreateGuestId();
+      useEventStore.getState().setUserId(guestId, false);
+      useTaskStore.getState().setUserId(guestId, false);
+      useSettingsStore.getState().setUserId(guestId, false);
+    })();
+
+    // Auth state observer
+    const unsub = subscribeAuthState(async (user) => {
+      if (user) {
+        useEventStore.getState().startSync(user.uid);
+        useTaskStore.getState().startSync(user.uid);
+        useSettingsStore.getState().setUserId(user.uid, true);
+        await useSettingsStore.getState().loadFromFirestore(user.uid);
+      } else {
+        const guestId = await getOrCreateGuestId();
+        useEventStore.getState().stopSync(guestId);
+        useTaskStore.getState().stopSync(guestId);
+        useSettingsStore.getState().setUserId(guestId, false);
+      }
+    });
+
+    return unsub;
+  }, []);
+
+  return (
+    <GestureHandlerRootView style={styles.root}>
+      <PaperProvider theme={theme}>
+        <StatusBar style={darkMode ? 'light' : 'dark'} />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="event/[id]" options={{ presentation: 'card' }} />
+          <Stack.Screen name="task/[id]"  options={{ presentation: 'card' }} />
+          <Stack.Screen name="login"    options={{ presentation: 'modal' }} />
+          <Stack.Screen name="register" options={{ presentation: 'modal' }} />
+        </Stack>
+      </PaperProvider>
+    </GestureHandlerRootView>
+  );
+}
+
+const styles = StyleSheet.create({ root: { flex: 1 } });
