@@ -1,6 +1,7 @@
 // app/event/[id].jsx
 import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, SafeAreaView } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, IconButton, Button, Divider, Dialog, Portal, Paragraph } from 'react-native-paper';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import dayjs from 'dayjs';

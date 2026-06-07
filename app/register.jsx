@@ -1,6 +1,7 @@
 // app/register.jsx
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, TextInput, Button, Snackbar, IconButton } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { register } from '../services/auth';
@@ -68,7 +69,7 @@ export default function RegisterPage() {
 
         <Button mode="contained" onPress={handleRegister} loading={loading} disabled={loading}
           style={styles.cta} contentStyle={{ paddingVertical: 4 }}>
-          Sign Up
+          Create Account
         </Button>
 
         <View style={styles.footer}>

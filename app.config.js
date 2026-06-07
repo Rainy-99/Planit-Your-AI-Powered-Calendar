@@ -7,7 +7,7 @@ export default {
     icon: "./assets/icon.png",
     userInterfaceStyle: "automatic",
     splash: {
-      image: "./assets/splash.png",
+      image: "./assets/icon.png",
       resizeMode: "contain",
       backgroundColor: "#4A90D9",
     },
@@ -15,6 +15,9 @@ export default {
     ios: {
       supportsTablet: false,
       bundleIdentifier: "com.planit.app",
+      infoPlist: {
+        ITSAppUsesNonExemptEncryption: false,
+      },
     },
     android: {
       adaptiveIcon: {
@@ -28,7 +31,7 @@ export default {
       [
         "expo-notifications",
         {
-          icon: "./assets/notification-icon.png",
+          icon: "./assets/icon.png",
           color: "#4A90D9",
         },
       ],
@@ -43,6 +46,9 @@ export default {
       FIREBASE_MESSAGING_SENDER_ID:
         process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
       FIREBASE_APP_ID: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
+      eas: {
+        projectId: "2b8028b9-3d5f-45b8-abac-1324dae9fb80",
+      },
     },
   },
 };

@@ -1,19 +1,16 @@
 // services/auth.js
 import {
-  getAuth,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut as fbSignOut,
   sendPasswordResetEmail,
   onAuthStateChanged,
 } from 'firebase/auth';
-import { db, fsFetchAll, fsAddEvent, fsAddTask, fsUpdateSettings } from './firebase';
+import { auth, db, fsFetchAll, fsAddEvent, fsAddTask, fsUpdateSettings } from './firebase';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { useEventStore } from '../store/eventStore';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
-
-const auth = getAuth();
 
 export { auth };
 

@@ -1,6 +1,7 @@
 // app/login.jsx
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, TextInput, Button, Snackbar, IconButton } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { signIn, resetPassword } from '../services/auth';

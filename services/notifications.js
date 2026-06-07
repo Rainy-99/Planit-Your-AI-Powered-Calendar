@@ -10,10 +10,18 @@ Notifications.setNotificationHandler({
   }),
 });
 
-export async function requestPermissions() {
-  const { status } = await Notifications.requestPermissionsAsync();
-  return status === 'granted';
+// ── Permission ─────────────────────────────────────────────────────────
+export async function requestNotificationPermission() {
+  const { status } = await Notifications.getPermissionsAsync();
+  if (status !== 'granted') {
+    const { status: newStatus } = await Notifications.requestPermissionsAsync();
+    return newStatus === 'granted';
+  }
+  return true;
 }
+
+// kept for backward compat
+export const requestPermissions = requestNotificationPermission;
 
 // ── Alert offset helpers ───────────────────────────────────────────────
 function eventAlertOffset(alert) {
@@ -26,6 +34,8 @@ function taskAlertOffset(alert) {
 // ── Schedule Event reminder ────────────────────────────────────────────
 export async function scheduleEventNotification(event) {
   if (event.alert === 'none') return null;
+  const permitted = await requestNotificationPermission();
+  if (!permitted) return null;
   const minutes = eventAlertOffset(event.alert);
   const trigger = dayjs(event.startTime).subtract(minutes, 'minute').toDate();
   if (trigger <= new Date()) return null;
@@ -44,6 +54,8 @@ export async function scheduleEventNotification(event) {
 // ── Schedule Task reminder ─────────────────────────────────────────────
 export async function scheduleTaskNotification(task) {
   if (task.alert === 'none') return null;
+  const permitted = await requestNotificationPermission();
+  if (!permitted) return null;
   const minutes = taskAlertOffset(task.alert);
   const trigger = dayjs(task.deadline).subtract(minutes, 'minute').toDate();
   if (trigger <= new Date()) return null;
@@ -59,6 +71,32 @@ export async function scheduleTaskNotification(task) {
   });
 }
 
+// ── Overdue Task notification ──────────────────────────────────────────
+export async function scheduleOverdueNotification(task) {
+  if (task.isCompleted) return null;
+  const fireAt = dayjs(task.deadline).add(1, 'minute').toDate();
+  if (fireAt <= new Date()) return null;
+
+  const permitted = await requestNotificationPermission();
+  if (!permitted) return null;
+
+  return Notifications.scheduleNotificationAsync({
+    content: {
+      title: 'Task Overdue',
+      body: `${task.title} is overdue. Don't forget to complete it!`,
+      data: { taskId: task.taskId },
+    },
+    trigger: { date: fireAt },
+    identifier: `overdue_${task.taskId}`,
+  });
+}
+
+export async function cancelOverdueNotification(taskId) {
+  try {
+    await Notifications.cancelScheduledNotificationAsync(`overdue_${taskId}`);
+  } catch {}
+}
+
 // ── Cancel notification ────────────────────────────────────────────────
 export async function cancelNotification(id) {
   try {
@@ -67,12 +105,17 @@ export async function cancelNotification(id) {
 }
 
 // ── Daily reminder ─────────────────────────────────────────────────────
-export async function scheduleDailyReminder(hour = 8, minute = 0) {
+export async function scheduleDailyReminder(hour = 8, minute = 0, eventCount = 0, taskCount = 0) {
+  const permitted = await requestNotificationPermission();
+  if (!permitted) return;
   await Notifications.cancelScheduledNotificationAsync('daily_reminder');
+  const eWord = eventCount === 1 ? 'event' : 'events';
+  const tWord = taskCount === 1 ? 'task' : 'tasks';
+  const body = `You have ${eventCount} ${eWord} and ${taskCount} ${tWord} today`;
   return Notifications.scheduleNotificationAsync({
     content: {
       title: 'Good morning! ☀️',
-      body: "Here's what's on your schedule today.",
+      body,
     },
     trigger: { hour, minute, repeats: true },
     identifier: 'daily_reminder',

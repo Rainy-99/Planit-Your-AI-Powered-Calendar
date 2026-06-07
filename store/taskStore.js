@@ -9,6 +9,7 @@ import {
 } from '../services/firebase';
 import {
   scheduleTaskNotification, cancelNotification,
+  scheduleOverdueNotification, cancelOverdueNotification,
 } from '../services/notifications';
 
 let unsubFirestore = null;
@@ -62,6 +63,7 @@ export const useTaskStore = create(
         }
 
         await scheduleTaskNotification(task);
+        await scheduleOverdueNotification(task);
       },
 
       updateTask: async (taskId, updates) => {
@@ -82,7 +84,12 @@ export const useTaskStore = create(
         const task = tasks.find((t) => t.taskId === taskId);
         if (task) {
           await cancelNotification(`task_${taskId}`);
-          await scheduleTaskNotification({ ...task, ...updated });
+          await cancelOverdueNotification(taskId);
+          const merged = { ...task, ...updated };
+          await scheduleTaskNotification(merged);
+          if (!merged.isCompleted) {
+            await scheduleOverdueNotification(merged);
+          }
         }
       },
 
@@ -101,6 +108,7 @@ export const useTaskStore = create(
       deleteTask: async (taskId) => {
         const { userId, isLoggedIn } = get();
         await cancelNotification(`task_${taskId}`);
+        await cancelOverdueNotification(taskId);
 
         if (isLoggedIn) {
           await fsDeleteTask(userId, taskId);

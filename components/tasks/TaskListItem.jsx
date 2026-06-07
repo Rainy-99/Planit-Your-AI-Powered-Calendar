@@ -1,6 +1,13 @@
 // components/tasks/TaskListItem.jsx
-import React, { useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native';
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  withSequence,
+  interpolateColor,
+} from 'react-native-reanimated';
 import { useTheme, Checkbox } from 'react-native-paper';
 import dayjs from 'dayjs';
 import { useRouter } from 'expo-router';
@@ -12,46 +19,63 @@ export default function TaskListItem({ task }) {
   const router  = useRouter();
   const { toggleComplete } = useTaskStore();
 
-  const scaleAnim  = useRef(new Animated.Value(1)).current;
-  const strikeAnim = useRef(new Animated.Value(0)).current;
-  const bgAnim     = useRef(new Animated.Value(task.isCompleted ? 1 : 0)).current;
-  const badgeAnim  = useRef(new Animated.Value(task.isCompleted ? 0 : 1)).current;
+  const checkboxScale  = useSharedValue(1);
+  const strikeProgress = useSharedValue(task.isCompleted ? 1 : 0);
+  const bgProgress     = useSharedValue(task.isCompleted ? 1 : 0);
+  const badgeOpacity   = useSharedValue(task.isCompleted ? 0 : 1);
 
   const isOverdue = !task.isCompleted && dayjs(task.deadline).isBefore(dayjs(), 'minute');
   const overdueDays = dayjs().diff(dayjs(task.deadline), 'day');
 
+  // Capture theme colors as primitives so worklets can safely close over them
+  const surfaceColor        = theme.colors.surface;
+  const surfaceVariantColor = theme.colors.surfaceVariant;
+  const onSurfaceColor      = theme.colors.onSurface;
+  const completedColor      = Semantic.taskCompletedLight;
+
   async function handleCheck() {
-    // Micro-animation sequence
-    Animated.sequence([
-      Animated.timing(scaleAnim, { toValue: 0.8, duration: 80, useNativeDriver: true }),
-      Animated.timing(scaleAnim, { toValue: 1.0, duration: 120, useNativeDriver: true }),
-    ]).start();
+    // 1. Checkbox bounce
+    checkboxScale.value = withSequence(
+      withTiming(0.8, { duration: 80 }),
+      withTiming(1.0, { duration: 120 }),
+    );
 
     if (!task.isCompleted) {
-      Animated.parallel([
-        Animated.timing(strikeAnim, { toValue: 1, duration: 300, useNativeDriver: false }),
-        Animated.timing(bgAnim,     { toValue: 1, duration: 300, useNativeDriver: false }),
-        Animated.timing(badgeAnim,  { toValue: 0, duration: 200, useNativeDriver: true }),
-      ]).start();
+      strikeProgress.value = withTiming(1, { duration: 300 }); // 2. Strikethrough expand
+      bgProgress.value     = withTiming(1, { duration: 300 }); // 3. Card bg fade
+      badgeOpacity.value   = withTiming(0, { duration: 200 }); // 4. Overdue badge fade out
     } else {
-      Animated.parallel([
-        Animated.timing(strikeAnim, { toValue: 0, duration: 200, useNativeDriver: false }),
-        Animated.timing(bgAnim,     { toValue: 0, duration: 200, useNativeDriver: false }),
-        Animated.timing(badgeAnim,  { toValue: 1, duration: 150, useNativeDriver: true }),
-      ]).start();
+      strikeProgress.value = withTiming(0, { duration: 200 });
+      bgProgress.value     = withTiming(0, { duration: 200 });
+      badgeOpacity.value   = withTiming(1, { duration: 150 });
     }
 
     await toggleComplete(task.taskId);
   }
 
-  const bgColor = bgAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [theme.colors.surface, theme.colors.surfaceVariant],
-  });
+  const checkboxStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: checkboxScale.value }],
+  }));
+
+  const cardStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(bgProgress.value, [0, 1], [surfaceColor, surfaceVariantColor]),
+  }));
+
+  const titleStyle = useAnimatedStyle(() => ({
+    color: interpolateColor(bgProgress.value, [0, 1], [onSurfaceColor, completedColor]),
+  }));
+
+  const strikeStyle = useAnimatedStyle(() => ({
+    width: `${strikeProgress.value * 100}%`,
+  }));
+
+  const badgeStyle = useAnimatedStyle(() => ({
+    opacity: badgeOpacity.value,
+  }));
 
   return (
-    <Animated.View style={[styles.container, { backgroundColor: bgColor, borderColor: theme.colors.outline }]}>
-      <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
+    <Animated.View style={[styles.container, cardStyle, { borderColor: theme.colors.outline }]}>
+      <Animated.View style={checkboxStyle}>
         <Checkbox
           status={task.isCompleted ? 'checked' : 'unchecked'}
           onPress={handleCheck}
@@ -62,17 +86,18 @@ export default function TaskListItem({ task }) {
 
       <TouchableOpacity style={styles.content} onPress={() => router.push(`/task/${task.taskId}`)}>
         <View style={styles.titleRow}>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.title,
-              task.isCompleted
-                ? { color: Semantic.taskCompletedLight, textDecorationLine: 'line-through' }
-                : { color: theme.colors.onSurface },
-            ]}
-          >
-            {task.title}
-          </Text>
+          <View style={styles.titleWrapper}>
+            <Animated.Text numberOfLines={1} style={[styles.title, titleStyle]}>
+              {task.title}
+            </Animated.Text>
+            <Animated.View
+              style={[
+                styles.strikeOverlay,
+                { backgroundColor: Semantic.taskCompletedLight },
+                strikeStyle,
+              ]}
+            />
+          </View>
         </View>
 
         <View style={styles.meta}>
@@ -80,7 +105,7 @@ export default function TaskListItem({ task }) {
             {dayjs(task.deadline).format('MMM D, h:mm A')}
           </Text>
           {isOverdue && !task.isCompleted && (
-            <Animated.View style={[styles.overdueBadge, { backgroundColor: theme.colors.errorContainer, opacity: badgeAnim }]}>
+            <Animated.View style={[styles.overdueBadge, { backgroundColor: theme.colors.errorContainer }, badgeStyle]}>
               <Text style={[styles.overdueBadgeText, { color: theme.colors.error }]}>
                 Overdue {overdueDays > 0 ? `${overdueDays}d` : ''}
               </Text>
@@ -105,7 +130,14 @@ const styles = StyleSheet.create({
   },
   content: { flex: 1, paddingVertical: 12 },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
-  title: { fontSize: 15, fontWeight: '500', flex: 1 },
+  titleWrapper: { flex: 1, position: 'relative', justifyContent: 'center' },
+  title: { fontSize: 15, fontWeight: '500' },
+  strikeOverlay: {
+    position: 'absolute',
+    height: 1.5,
+    top: '50%',
+    left: 0,
+  },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
   deadline: { fontSize: 12 },
   overdueBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },

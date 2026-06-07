@@ -1,6 +1,7 @@
 // app/task/[id].jsx
 import React, { useRef } from 'react';
-import { View, Text, ScrollView, StyleSheet, SafeAreaView, Animated } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Animated } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, IconButton, Button, Checkbox, Dialog, Portal, Paragraph, Chip } from 'react-native-paper';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import dayjs from 'dayjs';

@@ -1,6 +1,6 @@
 // components/calendar/MonthView.jsx
 import React, { useMemo } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from 'react-native-paper';
 import dayjs from 'dayjs';
 import { EventColors, Semantic } from '../../constants/colors';
@@ -11,11 +11,14 @@ export default function MonthView({ year, month, events, tasks, onDatePress }) {
   const darkMode = useSettingsStore((s) => s.darkMode);
   const today = dayjs();
 
-  // Build 6-week grid
+  // Build dynamic grid — only as many rows as the month actually needs (5 or 6)
   const weeks = useMemo(() => {
-    const start = dayjs(new Date(year, month, 1)).startOf('week');
+    const firstDay = dayjs(new Date(year, month, 1));
+    const start = firstDay.startOf('week');
+    const lastDay = firstDay.endOf('month');
+    const numWeeks = lastDay.endOf('week').diff(start, 'week') + 1;
     const grid = [];
-    for (let w = 0; w < 6; w++) {
+    for (let w = 0; w < numWeeks; w++) {
       const week = [];
       for (let d = 0; d < 7; d++) {
         week.push(start.add(w * 7 + d, 'day'));
@@ -36,7 +39,7 @@ export default function MonthView({ year, month, events, tasks, onDatePress }) {
   const isToday = (date) => date.isSame(today, 'day');
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
       {/* Weekday headers */}
       <View style={styles.weekHeader}>
         {['SUN','MON','TUE','WED','THU','FRI','SAT'].map((d) => (
@@ -44,73 +47,74 @@ export default function MonthView({ year, month, events, tasks, onDatePress }) {
         ))}
       </View>
 
-      {/* Grid */}
-      {weeks.map((week, wi) => (
-        <View key={wi} style={[styles.weekRow, { borderTopColor: theme.colors.outline }]}>
-          {week.map((date, di) => {
-            const { dayEvents, dayTasks } = getItemsForDay(date);
-            const inMonth = isCurrentMonth(date);
-            const todayFlag = isToday(date);
+      {/* Grid — flex:1 + space-between guarantees all 5–6 rows fill available height */}
+      <View style={{ flex: 1, justifyContent: 'space-between' }}>
+        {weeks.map((week, wi) => (
+          <View key={wi} style={[styles.weekRow, { borderTopColor: theme.colors.outline }]}>
+            {week.map((date, di) => {
+              const { dayEvents, dayTasks } = getItemsForDay(date);
+              const inMonth = isCurrentMonth(date);
+              const todayFlag = isToday(date);
 
-            return (
-              <TouchableOpacity
-                key={di}
-                style={styles.dayCell}
-                onPress={() => onDatePress(date)}
-                activeOpacity={0.7}
-              >
-                {/* Date number */}
-                <View style={[
-                  styles.dateCircle,
-                  todayFlag && { backgroundColor: theme.colors.primary },
-                ]}>
-                  <Text style={[
-                    styles.dateText,
-                    { color: todayFlag ? '#fff' : inMonth ? theme.colors.onSurface : theme.colors.onSurfaceVariant },
-                    todayFlag && { fontWeight: '700' },
+              return (
+                <TouchableOpacity
+                  key={di}
+                  style={styles.dayCell}
+                  onPress={() => onDatePress(date)}
+                  activeOpacity={0.7}
+                >
+                  {/* Date number */}
+                  <View style={[
+                    styles.dateCircle,
+                    todayFlag && { backgroundColor: darkMode ? Semantic.todayDark : Semantic.todayLight },
                   ]}>
-                    {date.date()}
-                  </Text>
-                </View>
+                    <Text style={[
+                      styles.dateText,
+                      { color: todayFlag ? '#fff' : inMonth ? theme.colors.onSurface : theme.colors.onSurfaceVariant },
+                      todayFlag && { fontWeight: '700' },
+                    ]}>
+                      {date.date()}
+                    </Text>
+                  </View>
 
-                {/* Event dots */}
-                <View style={styles.dotRow}>
-                  {dayEvents.slice(0, 3).map((e, i) => (
-                    <View key={i} style={[
-                      styles.dot,
-                      { backgroundColor: EventColors[e.color]?.[darkMode ? 'dark' : 'light'].primary || theme.colors.primary },
-                    ]} />
+                  {/* Events: colored filled chips, up to 2 */}
+                  {dayEvents.slice(0, 2).map((e, i) => {
+                    const col = EventColors[e.color]?.[darkMode ? 'dark' : 'light'];
+                    return (
+                      <View key={`e${i}`} style={[styles.chip, { backgroundColor: col?.bg || theme.colors.primaryContainer }]}>
+                        <Text numberOfLines={1} style={[styles.chipText, { color: col?.primary || theme.colors.primary }]}>{e.title}</Text>
+                      </View>
+                    );
+                  })}
+
+                  {/* Tasks: filled amber chips, up to remaining slots */}
+                  {dayTasks.slice(0, Math.max(0, 3 - Math.min(dayEvents.length, 2))).map((t, i) => (
+                    <View key={`t${i}`} style={[styles.chip, {
+                      backgroundColor: t.isCompleted ? 'rgba(174,174,178,0.2)' : 'rgba(245,166,35,0.18)',
+                    }]}>
+                      <Text numberOfLines={1} style={[styles.chipText, {
+                        color: t.isCompleted ? Semantic.taskCompletedLight : Semantic.taskIncompleteLight,
+                        textDecorationLine: t.isCompleted ? 'line-through' : 'none',
+                      }]}>{t.title}</Text>
+                    </View>
                   ))}
-                </View>
-
-                {/* Tasks */}
-                {dayTasks.slice(0, 2).map((t, i) => (
-                  <Text key={i} numberOfLines={1} style={[
-                    styles.taskLabel,
-                    t.isCompleted
-                      ? { color: Semantic.taskCompletedLight, textDecorationLine: 'line-through' }
-                      : { color: Semantic.taskIncompleteLight },
-                  ]}>
-                    {t.isCompleted ? '' : '☐ '}{t.title}
-                  </Text>
-                ))}
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      ))}
-    </ScrollView>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  weekHeader: { flexDirection: 'row', paddingVertical: 8 },
+  weekHeader: { flexDirection: 'row', paddingVertical: 6 },
   weekDay: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '600' },
-  weekRow: { flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
-  dayCell: { flex: 1, minHeight: 72, padding: 2, alignItems: 'center' },
-  dateCircle: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  weekRow: { flex: 1, flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth },
+  dayCell: { flex: 1, paddingTop: 4, paddingHorizontal: 2, alignItems: 'center', overflow: 'hidden' },
+  dateCircle: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   dateText: { fontSize: 13 },
-  dotRow: { flexDirection: 'row', gap: 2, marginBottom: 2 },
-  dot: { width: 5, height: 5, borderRadius: 3 },
-  taskLabel: { fontSize: 9, width: '100%', paddingHorizontal: 1 },
+  chip: { width: '100%', borderRadius: 4, paddingHorizontal: 3, paddingVertical: 1, marginBottom: 2 },
+  chipText: { fontSize: 9, fontWeight: '500' },
 });

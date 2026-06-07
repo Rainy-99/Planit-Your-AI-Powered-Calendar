@@ -1,17 +1,25 @@
 // services/groq.js
+import Groq from 'groq-sdk';
 import Constants from 'expo-constants';
 import dayjs from 'dayjs';
 import { useEventStore } from '../store/eventStore';
 import { useTaskStore } from '../store/taskStore';
 import { useSettingsStore } from '../store/settingsStore';
 
-const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL   = 'llama-3.3-70b-versatile';
+const GROQ_MODEL = 'llama-3.3-70b-versatile';
+
+let _groqClient = null;
+function getClient() {
+  if (!_groqClient) {
+    const apiKey = Constants.expoConfig?.extra?.GROQ_API_KEY;
+    _groqClient = new Groq({ apiKey, dangerouslyAllowBrowser: true });
+  }
+  return _groqClient;
+}
 
 function buildCalendarContext() {
   const events = useEventStore.getState().events;
   const tasks  = useTaskStore.getState().tasks;
-  const today  = dayjs().format('YYYY-MM-DD');
 
   const upcoming = events
     .filter((e) => dayjs(e.startTime).isAfter(dayjs().subtract(1, 'day')))
@@ -52,34 +60,18 @@ If the user's intent is NOT to add an item, respond naturally in plain language.
 }
 
 export async function sendMessage(messages) {
-  const apiKey = Constants.expoConfig.extra.GROQ_API_KEY;
-
-  const response = await fetch(GROQ_API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: GROQ_MODEL,
-      messages: [
-        { role: 'system', content: buildSystemPrompt() },
-        ...messages,
-      ],
-      temperature: 0.2,
-      max_tokens: 1024,
-    }),
+  const completion = await getClient().chat.completions.create({
+    model: GROQ_MODEL,
+    messages: [
+      { role: 'system', content: buildSystemPrompt() },
+      ...messages,
+    ],
+    temperature: 0.2,
+    max_tokens: 1024,
   });
 
-  if (!response.ok) {
-    const err = await response.text();
-    throw new Error(`Groq API error: ${err}`);
-  }
+  const content = completion.choices?.[0]?.message?.content || '';
 
-  const data = await response.json();
-  const content = data.choices?.[0]?.message?.content || '';
-
-  // Try to parse as JSON (add/event intent)
   try {
     const trimmed = content.trim().replace(/^```json\s*/i, '').replace(/```\s*$/, '');
     const parsed = JSON.parse(trimmed);

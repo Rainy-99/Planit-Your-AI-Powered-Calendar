@@ -1,5 +1,7 @@
 // services/firebase.js
 import { initializeApp, getApps } from 'firebase/app';
+import { initializeAuth, getAuth, getReactNativePersistence } from 'firebase/auth';
+import ReactNativeAsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getFirestore,
   initializeFirestore,
@@ -30,6 +32,19 @@ if (!getApps().length) {
 } else {
   app = getApps()[0];
 }
+
+// initializeAuth with persistence; getAuth(app) as Fast Refresh fallback only
+let auth;
+try {
+  auth = initializeAuth(app, {
+    persistence: getReactNativePersistence(ReactNativeAsyncStorage),
+  });
+} catch {
+  // Auth already initialized (Fast Refresh). Retrieve the existing instance.
+  auth = getAuth(app);
+}
+
+export { auth };
 
 // Use persistent local cache for offline support (React Native compatible)
 let db;

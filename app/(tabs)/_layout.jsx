@@ -1,7 +1,7 @@
 // app/(tabs)/_layout.jsx
 import { Tabs } from 'expo-router';
 import { useTheme } from 'react-native-paper';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 export default function TabsLayout() {
   const theme = useTheme();
@@ -16,18 +16,21 @@ export default function TabsLayout() {
           backgroundColor: theme.colors.surface,
           borderTopColor: theme.colors.outline,
           borderTopWidth: 0.5,
-          height: 60,
-          paddingBottom: 8,
+          height: 80,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '500' },
+        tabBarItemStyle: {
+          paddingTop: 8,
+          paddingBottom: 12,
+        },
+        tabBarLabelStyle: { fontSize: 11, fontWeight: '500', marginTop: 4 },
       }}
     >
       <Tabs.Screen
         name="calendar"
         options={{
           title: 'Calendar',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="calendar-month" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="calendar-month" size={24} color={color} />
           ),
         }}
       />
@@ -35,8 +38,8 @@ export default function TabsLayout() {
         name="task"
         options={{
           title: 'Task',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="check-circle-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="check-circle-outline" size={24} color={color} />
           ),
         }}
       />
@@ -44,8 +47,8 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons name="cog-outline" size={size} color={color} />
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons name="cog-outline" size={24} color={color} />
           ),
         }}
       />

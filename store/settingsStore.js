@@ -34,10 +34,10 @@ export const useSettingsStore = create(
 
       setSyncEnabled: (syncEnabled) => get().updateSettings({ syncEnabled }),
 
-      setDailyReminder: async (enabled, hour = 8, minute = 0) => {
+      setDailyReminder: async (enabled, hour = 8, minute = 0, eventCount = 0, taskCount = 0) => {
         set({ dailyReminderEnabled: enabled, dailyReminderHour: hour, dailyReminderMinute: minute });
         if (enabled) {
-          await scheduleDailyReminder(hour, minute);
+          await scheduleDailyReminder(hour, minute, eventCount, taskCount);
         } else {
           await cancelDailyReminder();
         }
