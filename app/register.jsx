@@ -1,6 +1,6 @@
 // app/register.jsx
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme, TextInput, Button, Snackbar, IconButton } from 'react-native-paper';
 import { useRouter } from 'expo-router';
@@ -43,7 +43,8 @@ export default function RegisterPage() {
         </View>
       </View>
 
-      <View style={styles.content}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Text style={[styles.heading, { color: theme.colors.onSurface }]}>Sign up</Text>
         <Text style={[styles.sub, { color: theme.colors.onSurfaceVariant }]}>Create your account</Text>
 
@@ -78,7 +79,8 @@ export default function RegisterPage() {
             <Text style={[styles.footerLink, { color: theme.colors.primary }]}>Sign in</Text>
           </TouchableOpacity>
         </View>
-      </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       <Snackbar visible={showSnack} onDismiss={() => setShowSnack(false)} duration={2500}>{snack}</Snackbar>
     </SafeAreaView>
@@ -89,7 +91,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   closeRow: { flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8 },
   closeBtn: { borderRadius: 20, overflow: 'hidden' },
-  content: { flex: 1, paddingHorizontal: 28, paddingTop: 24 },
+  content: { flexGrow: 1, paddingHorizontal: 28, paddingTop: 24 },
   heading: { fontSize: 28, fontWeight: '700' },
   sub: { fontSize: 15, marginTop: 4, marginBottom: 28 },
   input: { marginBottom: 14 },

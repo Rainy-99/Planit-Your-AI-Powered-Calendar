@@ -9,7 +9,6 @@ import { useSettingsStore } from '../../store/settingsStore';
 export default function MonthView({ year, month, events, tasks, onDatePress }) {
   const theme = useTheme();
   const darkMode = useSettingsStore((s) => s.darkMode);
-  const today = dayjs();
 
   // Build dynamic grid — only as many rows as the month actually needs (5 or 6)
   const weeks = useMemo(() => {
@@ -36,7 +35,6 @@ export default function MonthView({ year, month, events, tasks, onDatePress }) {
   }
 
   const isCurrentMonth = (date) => date.month() === month;
-  const isToday = (date) => date.isSame(today, 'day');
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
@@ -54,7 +52,7 @@ export default function MonthView({ year, month, events, tasks, onDatePress }) {
             {week.map((date, di) => {
               const { dayEvents, dayTasks } = getItemsForDay(date);
               const inMonth = isCurrentMonth(date);
-              const todayFlag = isToday(date);
+              const todayFlag = dayjs().isSame(date, 'day');
 
               return (
                 <TouchableOpacity

@@ -25,6 +25,7 @@ export default {
         backgroundColor: "#4A90D9",
       },
       package: "com.planit.app",
+      softwareKeyboardLayoutMode: "pan",
     },
     plugins: [
       "expo-router",

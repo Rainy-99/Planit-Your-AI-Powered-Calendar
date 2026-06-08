@@ -1,8 +1,15 @@
 // app/(tabs)/calendar.jsx
 import React, { useState, useMemo, useRef } from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import {
+  View, Text, TouchableOpacity, TouchableWithoutFeedback, StyleSheet,
+  Animated as RNAnimated, Easing as RNEasing, Dimensions,
+} from "react-native";
+import Animated, {
+  useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing,
+} from "react-native-reanimated";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useTheme, FAB, Menu, IconButton } from "react-native-paper";
+import { useTheme, FAB, IconButton, Icon } from "react-native-paper";
 import { useRouter } from "expo-router";
 import dayjs from "dayjs";
 import { useEventStore } from "../../store/eventStore";
@@ -12,12 +19,9 @@ import WeekView from "../../components/calendar/WeekView";
 import TodayView from "../../components/calendar/TodayView";
 import DaySheet from "../../components/sheets/DaySheet";
 import AddSheet from "../../components/sheets/AddSheet";
-import {
-  CollapsedChatBar,
-  CHAT_BAR_HEIGHT,
-} from "../../components/sheets/CollapsedChatBar";
+import ChatBottomSheet from "../../components/sheets/ChatBottomSheet";
+import MonthYearPicker from "../../components/common/MonthYearPicker";
 import { expandRepeatEvents } from "../../lib/repeatUtils";
-import ChatSheet from "../../components/sheets/ChatSheet";
 
 const VIEWS = ["Month", "Week", "Today"];
 
@@ -34,9 +38,57 @@ export default function CalendarScreen() {
   const [showDaySheet, setShowDaySheet] = useState(false);
   const [showAddSheet, setShowAddSheet] = useState(false);
   const [addSheetDate, setAddSheetDate] = useState(null);
-  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [dropdownMounted, setDropdownMounted] = useState(false);
+  const [buttonLayout, setButtonLayout] = useState({ x: 0, y: 0, width: 0, height: 0 });
 
-  const chatSheetRef = useRef(null);
+  const screenWidth = Dimensions.get("window").width;
+
+  // ── View dropdown animation (RN built-in Animated) ────────────────────────
+  const viewPillRef = useRef(null);
+  const dropdownOpacity = useRef(new RNAnimated.Value(0)).current;
+  const dropdownTranslateY = useRef(new RNAnimated.Value(-8)).current;
+
+  function openViewMenu() {
+    viewPillRef.current.measure((_x, _y, width, height, pageX, pageY) => {
+      dropdownOpacity.setValue(0);
+      dropdownTranslateY.setValue(-8);
+      setButtonLayout({ x: pageX, y: pageY, width, height });
+      setDropdownMounted(true);
+      RNAnimated.parallel([
+        RNAnimated.timing(dropdownOpacity, {
+          toValue: 1,
+          duration: 180,
+          easing: RNEasing.out(RNEasing.ease),
+          useNativeDriver: true,
+        }),
+        RNAnimated.timing(dropdownTranslateY, {
+          toValue: 0,
+          duration: 180,
+          easing: RNEasing.out(RNEasing.ease),
+          useNativeDriver: true,
+        }),
+      ]).start();
+    });
+  }
+
+  function closeViewMenu() {
+    RNAnimated.parallel([
+      RNAnimated.timing(dropdownOpacity, {
+        toValue: 0,
+        duration: 180,
+        easing: RNEasing.out(RNEasing.ease),
+        useNativeDriver: true,
+      }),
+      RNAnimated.timing(dropdownTranslateY, {
+        toValue: -8,
+        duration: 180,
+        easing: RNEasing.out(RNEasing.ease),
+        useNativeDriver: true,
+      }),
+    ]).start(({ finished }) => {
+      if (finished) setDropdownMounted(false);
+    });
+  }
 
   const expandedEvents = useMemo(
     () => expandRepeatEvents(events, currentDate),
@@ -77,8 +129,71 @@ export default function CalendarScreen() {
   }
 
   const weekStart = currentDate.startOf("week");
-
   const titleText = currentDate.format("YYYY, MMM").toUpperCase();
+
+  // ── Month/year picker ──────────────────────────────────────────────────────
+  const pickerRef = useRef(null);
+  const [pickerMonth, setPickerMonth] = useState(currentDate.month());
+  const [pickerYear, setPickerYear] = useState(currentDate.year());
+
+  const arrowRotation = useSharedValue(0);
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${arrowRotation.value}deg` }],
+  }));
+
+  function openPicker() {
+    setPickerMonth(currentDate.month());
+    setPickerYear(currentDate.year());
+    pickerRef.current?.present();
+    arrowRotation.value = withTiming(180, { duration: 200 });
+  }
+
+  function handlePickerClose() {
+    arrowRotation.value = withTiming(0, { duration: 200 });
+  }
+
+  function handlePickerConfirm(month, year) {
+    setCurrentDate(
+      dayjs(`${year}-${String(month + 1).padStart(2, '0')}-01`)
+    );
+  }
+
+  // ── Swipe-to-navigate ──────────────────────────────────────────────────────
+  const translateX = useSharedValue(0);
+  const opacity    = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+    opacity:   opacity.value,
+  }));
+
+  const swipeGesture = Gesture.Pan()
+    .activeOffsetX([-20, 20])
+    .failOffsetY([-10, 10])
+    .onEnd((e) => {
+      'worklet';
+      if (e.translationX < -50) {
+        translateX.value = withTiming(-30, { duration: 110, easing: Easing.out(Easing.cubic) });
+        opacity.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) }, (done) => {
+          'worklet';
+          if (!done) return;
+          runOnJS(goForward)();
+          translateX.value = 30;
+          translateX.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+          opacity.value    = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+        });
+      } else if (e.translationX > 50) {
+        translateX.value = withTiming(30, { duration: 110, easing: Easing.out(Easing.cubic) });
+        opacity.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) }, (done) => {
+          'worklet';
+          if (!done) return;
+          runOnJS(goBack)();
+          translateX.value = -30;
+          translateX.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+          opacity.value    = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+        });
+      }
+    });
 
   return (
     <SafeAreaView
@@ -96,9 +211,14 @@ export default function CalendarScreen() {
             iconColor={theme.colors.onSurface}
             style={styles.navBtn}
           />
-          <Text style={[styles.monthTitle, { color: theme.colors.onSurface }]}>
-            {titleText}
-          </Text>
+          <TouchableOpacity onPress={openPicker} style={styles.titleBtn}>
+            <Text style={[styles.monthTitle, { color: theme.colors.onSurface }]}>
+              {titleText}
+            </Text>
+            <Animated.View style={arrowStyle}>
+              <Icon source="chevron-down" size={16} color={theme.colors.onSurfaceVariant} />
+            </Animated.View>
+          </TouchableOpacity>
           <IconButton
             icon="chevron-right"
             size={22}
@@ -119,91 +239,53 @@ export default function CalendarScreen() {
             </Text>
           </TouchableOpacity>
 
-          <Menu
-            visible={viewMenuOpen}
-            onDismiss={() => setViewMenuOpen(false)}
-            contentStyle={[
-              styles.menuSurface,
-              { backgroundColor: theme.colors.surfaceVariant },
-            ]}
-            anchor={
-              <TouchableOpacity
-                onPress={() => setViewMenuOpen(true)}
-                style={[
-                  styles.viewPill,
-                  { backgroundColor: theme.colors.surfaceVariant },
-                ]}
-              >
-                <Text
-                  style={[styles.viewPillText, { color: theme.colors.onSurface }]}
-                >
-                  {VIEWS[viewIndex]}
-                </Text>
-                <Text
-                  style={[
-                    styles.viewPillChevron,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  ▾
-                </Text>
-              </TouchableOpacity>
-            }
+          <TouchableOpacity
+            ref={viewPillRef}
+            onPress={openViewMenu}
+            style={[styles.viewPill, { backgroundColor: theme.colors.surfaceVariant }]}
           >
-            {VIEWS.map((v, i) => (
-              <Menu.Item
-                key={v}
-                title={v}
-                leadingIcon={
-                  i === viewIndex
-                    ? "check"
-                    : (props) => <View style={{ width: props.size }} />
-                }
-                onPress={() => {
-                  setViewIndex(i);
-                  setViewMenuOpen(false);
-                }}
-              />
-            ))}
-          </Menu>
+            <Text style={[styles.viewPillText, { color: theme.colors.onSurface }]}>
+              {VIEWS[viewIndex]}
+            </Text>
+            <Icon source="chevron-down" size={14} color={theme.colors.onSurfaceVariant} />
+          </TouchableOpacity>
         </View>
       </View>
 
-      {/* Calendar fills remaining space — paddingBottom reserves space for chat bar */}
-      <View style={{ flex: 1, paddingBottom: CHAT_BAR_HEIGHT }}>
-        {viewIndex === 0 && (
-          <MonthView
-            year={year}
-            month={month}
-            events={expandedEvents}
-            tasks={tasks}
-            onDatePress={handleDatePress}
-          />
-        )}
-        {viewIndex === 1 && (
-          <WeekView
-            weekStart={weekStart}
-            events={expandedEvents}
-            tasks={tasks}
-            onEventPress={(e) => router.push(`/event/${e.eventId}`)}
-            onTaskPress={(t) => router.push(`/task/${t.taskId}`)}
-          />
-        )}
-        {viewIndex === 2 && (
-          <TodayView
-            date={currentDate}
-            events={expandedEvents}
-            tasks={tasks}
-            onEventPress={(e) => router.push(`/event/${e.eventId}`)}
-            onTaskPress={(t) => router.push(`/task/${t.taskId}`)}
-          />
-        )}
-      </View>
+      {/* Calendar fills remaining space — swipe left/right to change period */}
+      <GestureDetector gesture={swipeGesture}>
+        <Animated.View style={[{ flex: 1, paddingBottom: 72 }, animatedStyle]}>
+          {viewIndex === 0 && (
+            <MonthView
+              year={year}
+              month={month}
+              events={expandedEvents}
+              tasks={tasks}
+              onDatePress={handleDatePress}
+            />
+          )}
+          {viewIndex === 1 && (
+            <WeekView
+              weekStart={weekStart}
+              events={expandedEvents}
+              tasks={tasks}
+              onEventPress={(e) => router.push(`/event/${e.eventId}`)}
+              onTaskPress={(t) => router.push(`/task/${t.taskId}`)}
+            />
+          )}
+          {viewIndex === 2 && (
+            <TodayView
+              date={currentDate}
+              events={expandedEvents}
+              tasks={tasks}
+              onEventPress={(e) => router.push(`/event/${e.eventId}`)}
+              onTaskPress={(t) => router.push(`/task/${t.taskId}`)}
+            />
+          )}
+        </Animated.View>
+      </GestureDetector>
 
-      {/* Collapsed chat bar — absolute, sits flush above tab bar */}
-      <CollapsedChatBar onPress={() => chatSheetRef.current?.open()} />
-
-      {/* FAB sits above the collapsed chat bar */}
+      {/* FAB sits above the bottom sheet peek */}
       <FAB
         icon="plus"
         style={[styles.fab, { backgroundColor: theme.colors.primary }]}
@@ -236,8 +318,62 @@ export default function CalendarScreen() {
         onSaved={() => {}}
       />
 
-      {/* ChatSheet last — renders on top of everything in this screen's z-order */}
-      <ChatSheet ref={chatSheetRef} />
+      {/* Persistent chat sheet — always visible at snap 0 (input bar only) */}
+      <ChatBottomSheet />
+
+      <MonthYearPicker
+        sheetRef={pickerRef}
+        initialMonth={pickerMonth}
+        initialYear={pickerYear}
+        onConfirm={handlePickerConfirm}
+        onClose={handlePickerClose}
+      />
+
+      {/* Inline view-switcher dropdown — anchored to button's measured position */}
+      {dropdownMounted && (
+        <>
+          <TouchableWithoutFeedback onPress={closeViewMenu}>
+            <View style={styles.dropdownBackdrop} />
+          </TouchableWithoutFeedback>
+          <RNAnimated.View
+            style={[
+              styles.viewDropdown,
+              {
+                top: buttonLayout.y + buttonLayout.height,
+                right: screenWidth - buttonLayout.x - buttonLayout.width,
+                backgroundColor: theme.colors.surfaceVariant,
+                opacity: dropdownOpacity,
+                transform: [{ translateY: dropdownTranslateY }],
+              },
+            ]}
+          >
+            {VIEWS.map((v, i) => (
+              <TouchableOpacity
+                key={v}
+                style={styles.viewDropdownItem}
+                onPress={() => {
+                  setViewIndex(i);
+                  closeViewMenu();
+                }}
+              >
+                {i === viewIndex ? (
+                  <Icon source="check" size={16} color="#4A90D9" />
+                ) : (
+                  <View style={styles.viewDropdownSpacer} />
+                )}
+                <Text
+                  style={[
+                    styles.viewDropdownText,
+                    { color: i === viewIndex ? "#4A90D9" : theme.colors.onSurface },
+                  ]}
+                >
+                  {v}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </RNAnimated.View>
+        </>
+      )}
     </SafeAreaView>
   );
 }
@@ -258,6 +394,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   navBtn: { margin: 0 },
+  titleBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
   monthTitle: { fontSize: 18, fontWeight: "800", letterSpacing: 0.3 },
   rightCluster: {
     flexDirection: "row",
@@ -267,11 +404,11 @@ const styles = StyleSheet.create({
   },
   todayBtn: {
     borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
   },
-  todayBtnText: { fontSize: 13, fontWeight: "600" },
+  todayBtnText: { fontSize: 14, fontWeight: "600" },
   viewPill: {
     flexDirection: "row",
     alignItems: "center",
@@ -281,11 +418,34 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   viewPillText: { fontSize: 14, fontWeight: "600" },
-  viewPillChevron: { fontSize: 11, marginTop: 1 },
-  menuSurface: { borderRadius: 16, paddingVertical: 4 },
+  dropdownBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 99,
+  },
+  viewDropdown: {
+    position: "absolute",
+    borderRadius: 14,
+    paddingVertical: 4,
+    minWidth: 130,
+    zIndex: 100,
+    elevation: 4,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+  },
+  viewDropdownItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    gap: 10,
+  },
+  viewDropdownSpacer: { width: 16 },
+  viewDropdownText: { fontSize: 16, fontWeight: "500" },
   fab: {
     position: "absolute",
     right: 16,
-    bottom: CHAT_BAR_HEIGHT + 16,
+    bottom: 88,
   },
 });

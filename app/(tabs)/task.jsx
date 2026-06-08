@@ -1,14 +1,14 @@
 // app/(tabs)/task.jsx
 import React, { useState, useMemo } from "react";
-import { View, Text, ScrollView, StyleSheet } from "react-native";
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useTheme, FAB, Chip, Searchbar, Appbar } from "react-native-paper";
+import { useTheme, FAB, Chip, Searchbar } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import dayjs from "dayjs";
 import { useTaskStore } from "../../store/taskStore";
 import TaskListItem from "../../components/tasks/TaskListItem";
 import AddSheet from "../../components/sheets/AddSheet";
-import ChatSheet from "../../components/sheets/ChatSheet";
+import ChatBottomSheet from "../../components/sheets/ChatBottomSheet";
 
 const FILTERS = ["All", "To-Do", "Completed", "Overdue"];
 
@@ -99,32 +99,24 @@ export default function TaskScreen() {
 
   const isEmpty = grouped.length === 0;
 
-  // chatSheetRef lets the empty-state button open the sheet
-  const chatSheetRef = React.useRef(null);
-
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
-      {/* AppBar — title left-aligned per MD3 TopAppBar */}
-      <Appbar.Header
-        statusBarHeight={0}
-        style={{ backgroundColor: theme.colors.background }}
-        elevation={0}
-      >
-        <Appbar.Content
-          title="Task"
-          titleStyle={[
-            styles.appBarTitle,
-            { color: theme.colors.onSurface, textAlign: "left" },
-          ]}
-        />
-        <Appbar.Action
-          icon={searchVisible ? "close" : "magnify"}
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={[styles.pageTitle, { color: theme.colors.onSurface }]}>Task</Text>
+        <TouchableOpacity
           onPress={toggleSearch}
-          iconColor={theme.colors.onSurface}
-        />
-      </Appbar.Header>
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <MaterialCommunityIcons
+            name={searchVisible ? "close" : "magnify"}
+            size={24}
+            color={theme.colors.onSurface}
+          />
+        </TouchableOpacity>
+      </View>
 
       {/* Search bar */}
       {searchVisible && (
@@ -184,10 +176,7 @@ export default function TaskScreen() {
       {/* Task list */}
       <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
         {isEmpty ? (
-          <EmptyState
-            theme={theme}
-            onOpenChat={() => chatSheetRef.current?.open()}
-          />
+          <EmptyState theme={theme} />
         ) : (
           grouped.map(({ label, tasks: groupTasks }) => (
             <View key={label}>
@@ -242,13 +231,13 @@ export default function TaskScreen() {
         onClose={() => setShowAdd(false)}
       />
 
-      {/* ChatSheet last — renders on top of everything in this screen's z-order */}
-      <ChatSheet ref={chatSheetRef} />
+      {/* Persistent chat sheet — always visible at snap 0 (input bar only) */}
+      <ChatBottomSheet />
     </SafeAreaView>
   );
 }
 
-function EmptyState({ theme, onOpenChat }) {
+function EmptyState({ theme }) {
   return (
     <View style={styles.emptyState}>
       <MaterialCommunityIcons
@@ -267,7 +256,15 @@ function EmptyState({ theme, onOpenChat }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  appBarTitle: { fontWeight: "700", fontSize: 22 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 8,
+  },
+  pageTitle: { fontSize: 28, fontWeight: "800" },
   searchbar: {
     marginHorizontal: 16,
     marginBottom: 8,
@@ -300,5 +297,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     opacity: 0.6,
   },
-  fab: { position: "absolute", right: 16, bottom: 92 },
+  fab: { position: "absolute", right: 16, bottom: 88 }, // 72dp sheet peek + 16dp gap
 });

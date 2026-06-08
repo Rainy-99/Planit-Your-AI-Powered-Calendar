@@ -1,7 +1,7 @@
 // components/sheets/AddSheet.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, ScrollView, Modal, Pressable,
+  Animated, View, Text, ScrollView, Modal, Pressable, Keyboard, useWindowDimensions,
   StyleSheet, Platform, TouchableOpacity, TextInput as RNTextInput,
 } from 'react-native';
 import { useTheme, Switch, Snackbar, RadioButton } from 'react-native-paper';
@@ -12,6 +12,7 @@ import { useTaskStore } from '../../store/taskStore';
 import { EventColors } from '../../constants/colors';
 import { DEFAULT_REPEAT } from '../../types/event';
 import { useSettingsStore } from '../../store/settingsStore';
+import Reanimated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 const COLORS = ['purple', 'red', 'green', 'blue'];
 
@@ -55,6 +56,9 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
   const darkMode = useSettingsStore((s) => s.darkMode);
   const modeKey = darkMode ? 'dark' : 'light';
   const isEdit = !!prefillData?.eventId || !!prefillData?.taskId;
+  const { height: screenH } = useWindowDimensions();
+  const kbOffset  = useRef(new Animated.Value(0)).current;
+  const titleRef  = useRef(null);
 
   const [title, setTitle]       = useState('');
   const [color, setColor]       = useState('purple');
@@ -88,40 +92,57 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
   const { addTask, updateTask }   = useTaskStore();
 
   useEffect(() => {
-    if (visible) {
-      if (prefillData) {
-        setTitle(prefillData.title || '');
-        setColor(prefillData.color || 'purple');
-        setIsAllDay(prefillData.isAllDay || false);
-        setStart(prefillData.startTime ? new Date(prefillData.startTime) : dayjs().toDate());
-        setEnd(prefillData.endTime   ? new Date(prefillData.endTime)   : dayjs().add(1, 'hour').toDate());
-        setLocation(prefillData.location || '');
-        setAlert(prefillData.alert || 'none');
-        setNote(prefillData.note || '');
-        setDeadline(prefillData.deadline ? new Date(prefillData.deadline) : dayjs().add(1, 'day').toDate());
-        const r = prefillData.repeat || DEFAULT_REPEAT;
-        setRepeat(r);
-        setRFreq(r.frequency);
-        setRInterval(r.interval || 1);
-        setRWeekDays(r.weekDays || []);
-        setREndCond(r.endCondition || 'none');
-        if (r.endDate) setREndDate(new Date(r.endDate));
-        if (r.endCount) setREndCount(r.endCount);
-      } else if (prefillDate) {
-        const d = dayjs(prefillDate);
-        setStart(d.hour(10).minute(0).toDate());
-        setEnd(d.hour(11).minute(0).toDate());
-        setDeadline(d.hour(23).minute(59).toDate());
-        setRepeat(DEFAULT_REPEAT);
-        setRFreq('none');
-      } else {
-        setTitle(''); setColor('purple'); setIsAllDay(false);
-        setStart(dayjs().toDate()); setEnd(dayjs().add(1,'hour').toDate());
-        setLocation(''); setAlert('none'); setNote('');
-        setDeadline(dayjs().add(1,'day').toDate());
-        setRepeat(DEFAULT_REPEAT); setRFreq('none');
-      }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const show = Keyboard.addListener(showEvent, (e) => {
+      Animated.timing(kbOffset, {
+        toValue: e.endCoordinates.height,
+        duration: e.duration ?? 250,
+        useNativeDriver: false,
+      }).start();
+    });
+    return () => show.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      kbOffset.setValue(0);
+      return;
     }
+    const t = setTimeout(() => titleRef.current?.focus(), 50);
+    if (prefillData) {
+      const allDay = prefillData.isAllDay || false;
+      setTitle(prefillData.title || '');
+      setColor(prefillData.color || 'purple');
+      setIsAllDay(allDay);
+      setStart(prefillData.startTime ? new Date(prefillData.startTime) : dayjs().toDate());
+      setEnd(prefillData.endTime   ? new Date(prefillData.endTime)   : dayjs().add(1, 'hour').toDate());
+      setLocation(prefillData.location || '');
+      setAlert(prefillData.alert || 'none');
+      setNote(prefillData.note || '');
+      setDeadline(prefillData.deadline ? new Date(prefillData.deadline) : dayjs().add(1, 'day').toDate());
+      const r = prefillData.repeat || DEFAULT_REPEAT;
+      setRepeat(r);
+      setRFreq(r.frequency);
+      setRInterval(r.interval || 1);
+      setRWeekDays(r.weekDays || []);
+      setREndCond(r.endCondition || 'none');
+      if (r.endDate) setREndDate(new Date(r.endDate));
+      if (r.endCount) setREndCount(r.endCount);
+    } else if (prefillDate) {
+      const d = dayjs(prefillDate);
+      setStart(d.hour(10).minute(0).toDate());
+      setEnd(d.hour(11).minute(0).toDate());
+      setDeadline(d.hour(23).minute(59).toDate());
+      setRepeat(DEFAULT_REPEAT);
+      setRFreq('none');
+    } else {
+      setTitle(''); setColor('purple'); setIsAllDay(false);
+      setStart(dayjs().toDate()); setEnd(dayjs().add(1,'hour').toDate());
+      setLocation(''); setAlert('none'); setNote('');
+      setDeadline(dayjs().add(1,'day').toDate());
+      setRepeat(DEFAULT_REPEAT); setRFreq('none');
+    }
+    return () => clearTimeout(t);
   }, [visible, prefillData, prefillDate]);
 
   async function handleSave() {
@@ -180,8 +201,26 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={[styles.sheet, { backgroundColor: theme.colors.surface }]}>
+        <Pressable style={styles.backdrop} onPress={onClose} />
+        <Animated.View style={[
+          styles.sheet,
+          {
+            backgroundColor: theme.colors.surface,
+            marginBottom: kbOffset,
+            maxHeight: kbOffset.interpolate({
+              inputRange: [0, screenH * 0.92],
+              outputRange: [screenH * 0.92, 0],
+              extrapolate: 'clamp',
+            }),
+          },
+          mode === 'event' && {
+            height: kbOffset.interpolate({
+              inputRange: [0, screenH * 0.10, screenH * 0.92],
+              outputRange: [screenH * 0.82, screenH * 0.82, screenH * 0.10],
+              extrapolate: 'clamp',
+            }),
+          },
+        ]}>
         <View style={[styles.handle, { backgroundColor: theme.colors.onSurfaceVariant }]} />
 
         <View style={styles.header}>
@@ -193,10 +232,15 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
           </TouchableOpacity>
         </View>
 
-        <ScrollView style={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={[styles.body, mode === 'event' && { flex: 1 }]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
           {/* Title */}
           <View style={[styles.card, { backgroundColor: theme.colors.surfaceVariant }]}>
             <RNTextInput
+              ref={titleRef}
               placeholder="Add title..."
               placeholderTextColor={theme.colors.onSurfaceVariant}
               value={title}
@@ -206,7 +250,7 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
           </View>
 
           {mode === 'event' && (
-            <>
+            <Reanimated.View>
               {/* Color */}
               <View style={[styles.card, { backgroundColor: theme.colors.surfaceVariant }]}>
                 <View style={styles.cardRow}>
@@ -251,21 +295,23 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
                 </View>
               </View>
 
-              {/* Ends */}
+              {/* Ends — fades out and siblings slide up via LinearTransition */}
               {!isAllDay && (
-                <View style={[styles.card, { backgroundColor: theme.colors.surfaceVariant }]}>
-                  <View style={styles.cardRow}>
-                    <Text style={[styles.cardLabel, { color: theme.colors.onSurface }]}>Ends</Text>
-                    <View style={styles.pillRow}>
-                      <TouchableOpacity onPress={() => openPicker('end', 'date')} style={[styles.pill, { backgroundColor: theme.colors.primary }]}>
-                        <Text style={styles.pillText}>{dayjs(endTime).format('MMM D, YYYY')}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity onPress={() => openPicker('end', 'time')} style={[styles.pill, { backgroundColor: theme.colors.primary }]}>
-                        <Text style={styles.pillText}>{dayjs(endTime).format('h:mm A')}</Text>
-                      </TouchableOpacity>
+                <Reanimated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(180)}>
+                  <View style={[styles.card, { backgroundColor: theme.colors.surfaceVariant }]}>
+                    <View style={styles.cardRow}>
+                      <Text style={[styles.cardLabel, { color: theme.colors.onSurface }]}>Ends</Text>
+                      <View style={styles.pillRow}>
+                        <TouchableOpacity onPress={() => openPicker('end', 'date')} style={[styles.pill, { backgroundColor: theme.colors.primary }]}>
+                          <Text style={styles.pillText}>{dayjs(endTime).format('MMM D, YYYY')}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => openPicker('end', 'time')} style={[styles.pill, { backgroundColor: theme.colors.primary }]}>
+                          <Text style={styles.pillText}>{dayjs(endTime).format('h:mm A')}</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   </View>
-                </View>
+                </Reanimated.View>
               )}
 
               {/* Repeat */}
@@ -293,7 +339,7 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
                   />
                 </View>
               </View>
-            </>
+            </Reanimated.View>
           )}
 
           {mode === 'task' && (
@@ -358,7 +404,7 @@ export default function AddSheet({ visible, mode = 'event', prefillDate, prefill
             }}
           />
         )}
-      </View>
+        </Animated.View>
 
       {/* Alert picker modal */}
       <Modal visible={showAlertPicker} transparent animationType="fade" onRequestClose={() => setShowAlertPicker(false)}>

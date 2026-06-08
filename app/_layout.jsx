@@ -1,10 +1,12 @@
 // app/_layout.jsx
+import 'react-native-gesture-handler';
 import 'react-native-get-random-values';
 import { useEffect } from 'react';
 import { LogBox, StyleSheet } from 'react-native';
 import { Stack } from 'expo-router';
 import { PaperProvider } from 'react-native-paper';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { StatusBar } from 'expo-status-bar';
 import { useSettingsStore } from '../store/settingsStore';
 import { useEventStore } from '../store/eventStore';
@@ -49,17 +51,19 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <PaperProvider theme={theme}>
-        <StatusBar style={darkMode ? 'light' : 'dark'} />
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="event/[id]" options={{ presentation: 'card' }} />
-          <Stack.Screen name="task/[id]"  options={{ presentation: 'card' }} />
-          <Stack.Screen name="login"    options={{ presentation: 'modal' }} />
-          <Stack.Screen name="register" options={{ presentation: 'modal' }} />
-        </Stack>
-      </PaperProvider>
+      <BottomSheetModalProvider>
+        <PaperProvider theme={theme}>
+          <StatusBar style={darkMode ? 'light' : 'dark'} />
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="event/[id]" options={{ presentation: 'card' }} />
+            <Stack.Screen name="task/[id]"  options={{ presentation: 'card' }} />
+            <Stack.Screen name="login"    options={{ presentation: 'modal' }} />
+            <Stack.Screen name="register" options={{ presentation: 'modal' }} />
+          </Stack>
+        </PaperProvider>
+      </BottomSheetModalProvider>
     </GestureHandlerRootView>
   );
 }
