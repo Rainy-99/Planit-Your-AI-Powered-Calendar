@@ -1,4 +1,6 @@
 // app/task/[id].jsx
+// @deprecated — detail is now shown via TaskDetailSheet (components/sheets/TaskDetailSheet.jsx).
+// This page is kept as a fallback and must not be deleted until the sheet is fully validated.
 import React, { useRef } from 'react';
 import { View, Text, ScrollView, StyleSheet, Animated } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

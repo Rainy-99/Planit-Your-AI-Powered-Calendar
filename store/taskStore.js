@@ -9,17 +9,24 @@ import {
 } from '../services/firebase';
 import {
   scheduleTaskNotification, cancelNotification,
-  scheduleOverdueNotification, cancelOverdueNotification,
+  scheduleOverdueNotification, cancelOverdueNotification, notifId,
 } from '../services/notifications';
 
-let unsubFirestore = null;
+function isOfflineError(err) {
+  return err?.code === 'unavailable' || /unavailable|network|offline/i.test(err?.message || '');
+}
 
 export const useTaskStore = create(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      let unsubFirestore = null;
+      return {
       tasks: [],
       userId: null,
       isLoggedIn: false,
+      errorMsg: null,
+
+      clearErrorMsg: () => set({ errorMsg: null }),
 
       startSync: (uid) => {
         if (unsubFirestore) unsubFirestore();
@@ -37,6 +44,8 @@ export const useTaskStore = create(
       setTasks: (tasks) => set({ tasks }),
 
       addTask: async (taskData) => {
+        if (!taskData.title?.trim()) throw new Error('[addTask] title is required');
+        if (!taskData.deadline)      throw new Error('[addTask] deadline is required');
         const { userId, isLoggedIn } = get();
         const now = dayjs().toISOString();
         const localId = uuidv4();
@@ -57,7 +66,19 @@ export const useTaskStore = create(
         };
 
         if (isLoggedIn) {
-          await fsAddTask(userId, { ...task, localId: null });
+          try {
+            await fsAddTask(userId, { ...task, localId: null });
+          } catch (err) {
+            if (isOfflineError(err)) {
+              set((state) => ({
+                tasks: [...state.tasks, task],
+                errorMsg: 'Saved offline, will sync when reconnected.',
+              }));
+            } else {
+              set({ errorMsg: 'Something went wrong. Please try again.' });
+              throw err;
+            }
+          }
         } else {
           set((state) => ({ tasks: [...state.tasks, task] }));
         }
@@ -72,7 +93,21 @@ export const useTaskStore = create(
         const updated = { ...updates, updatedAt: now };
 
         if (isLoggedIn) {
-          await fsUpdateTask(userId, taskId, updated);
+          try {
+            await fsUpdateTask(userId, taskId, updated);
+          } catch (err) {
+            if (isOfflineError(err)) {
+              set((state) => ({
+                tasks: state.tasks.map((t) =>
+                  t.taskId === taskId ? { ...t, ...updated } : t
+                ),
+                errorMsg: 'Saved offline, will sync when reconnected.',
+              }));
+            } else {
+              set({ errorMsg: 'Something went wrong. Please try again.' });
+              throw err;
+            }
+          }
         } else {
           set((state) => ({
             tasks: state.tasks.map((t) =>
@@ -83,7 +118,7 @@ export const useTaskStore = create(
 
         const task = tasks.find((t) => t.taskId === taskId);
         if (task) {
-          await cancelNotification(`task_${taskId}`);
+          await cancelNotification(notifId.task(taskId));
           await cancelOverdueNotification(taskId);
           const merged = { ...task, ...updated };
           await scheduleTaskNotification(merged);
@@ -107,18 +142,31 @@ export const useTaskStore = create(
 
       deleteTask: async (taskId) => {
         const { userId, isLoggedIn } = get();
-        await cancelNotification(`task_${taskId}`);
+        await cancelNotification(notifId.task(taskId));
         await cancelOverdueNotification(taskId);
 
         if (isLoggedIn) {
-          await fsDeleteTask(userId, taskId);
+          try {
+            await fsDeleteTask(userId, taskId);
+          } catch (err) {
+            if (isOfflineError(err)) {
+              set((state) => ({
+                tasks: state.tasks.filter((t) => t.taskId !== taskId),
+                errorMsg: 'Saved offline, will sync when reconnected.',
+              }));
+            } else {
+              set({ errorMsg: 'Something went wrong. Please try again.' });
+              throw err;
+            }
+          }
         } else {
           set((state) => ({
             tasks: state.tasks.filter((t) => t.taskId !== taskId),
           }));
         }
       },
-    }),
+      };
+    },
     {
       name: 'tasks',
       storage: createJSONStorage(() => AsyncStorage),

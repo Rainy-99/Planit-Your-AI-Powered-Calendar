@@ -18,13 +18,17 @@ import {
 import Constants from 'expo-constants';
 
 const firebaseConfig = {
-  apiKey:            Constants.expoConfig.extra.FIREBASE_API_KEY,
-  authDomain:        Constants.expoConfig.extra.FIREBASE_AUTH_DOMAIN,
-  projectId:         Constants.expoConfig.extra.FIREBASE_PROJECT_ID,
-  storageBucket:     Constants.expoConfig.extra.FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: Constants.expoConfig.extra.FIREBASE_MESSAGING_SENDER_ID,
-  appId:             Constants.expoConfig.extra.FIREBASE_APP_ID,
+  apiKey:            Constants.expoConfig?.extra?.FIREBASE_API_KEY ?? '',
+  authDomain:        Constants.expoConfig?.extra?.FIREBASE_AUTH_DOMAIN ?? '',
+  projectId:         Constants.expoConfig?.extra?.FIREBASE_PROJECT_ID ?? '',
+  storageBucket:     Constants.expoConfig?.extra?.FIREBASE_STORAGE_BUCKET ?? '',
+  messagingSenderId: Constants.expoConfig?.extra?.FIREBASE_MESSAGING_SENDER_ID ?? '',
+  appId:             Constants.expoConfig?.extra?.FIREBASE_APP_ID ?? '',
 };
+
+if (__DEV__ && !firebaseConfig.apiKey) {
+  console.warn('[Planit] Firebase config missing. Check app.config.js extra fields.');
+}
 
 let app;
 if (!getApps().length) {
@@ -58,10 +62,19 @@ try {
 
 export { db };
 
+// ── Collection name constants ──────────────────────────────────────────
+export const COL = {
+  USERS:    'users',
+  EVENTS:   'events',
+  TASKS:    'tasks',
+  SETTINGS: 'settings',
+  PROFILE:  'profile',
+};
+
 // ── Paths ──────────────────────────────────────────────────────────────
-const eventsCol  = (uid) => collection(db, 'users', uid, 'events');
-const tasksCol   = (uid) => collection(db, 'users', uid, 'tasks');
-const settingsDoc = (uid) => doc(db, 'users', uid, 'settings', 'profile');
+const eventsCol   = (uid) => collection(db, COL.USERS, uid, COL.EVENTS);
+const tasksCol    = (uid) => collection(db, COL.USERS, uid, COL.TASKS);
+const settingsDoc = (uid) => doc(db, COL.USERS, uid, COL.SETTINGS, COL.PROFILE);
 
 // ── Events ─────────────────────────────────────────────────────────────
 export async function fsAddEvent(uid, event) {
@@ -79,11 +92,18 @@ export async function fsDeleteEvent(uid, eventId) {
   await deleteDoc(doc(eventsCol(uid), eventId));
 }
 
-export function fsSubscribeEvents(uid, onData) {
-  return onSnapshot(eventsCol(uid), (snap) => {
-    const events = snap.docs.map((d) => ({ ...d.data(), eventId: d.id }));
-    onData(events);
-  });
+export function fsSubscribeEvents(uid, onData, onError) {
+  return onSnapshot(
+    eventsCol(uid),
+    (snap) => {
+      const events = snap.docs.map((d) => ({ ...d.data(), eventId: d.id }));
+      onData(events);
+    },
+    (err) => {
+      if (__DEV__) console.warn('[fsSubscribeEvents]', err);
+      onError?.(err);
+    },
+  );
 }
 
 // ── Tasks ──────────────────────────────────────────────────────────────
@@ -102,17 +122,24 @@ export async function fsDeleteTask(uid, taskId) {
   await deleteDoc(doc(tasksCol(uid), taskId));
 }
 
-export function fsSubscribeTasks(uid, onData) {
-  return onSnapshot(tasksCol(uid), (snap) => {
-    const tasks = snap.docs.map((d) => ({ ...d.data(), taskId: d.id }));
-    onData(tasks);
-  });
+export function fsSubscribeTasks(uid, onData, onError) {
+  return onSnapshot(
+    tasksCol(uid),
+    (snap) => {
+      const tasks = snap.docs.map((d) => ({ ...d.data(), taskId: d.id }));
+      onData(tasks);
+    },
+    (err) => {
+      if (__DEV__) console.warn('[fsSubscribeTasks]', err);
+      onError?.(err);
+    },
+  );
 }
 
 // ── Settings ───────────────────────────────────────────────────────────
 export async function fsGetSettings(uid) {
-  const snap = await getDocs(collection(db, 'users', uid, 'settings'));
-  const profile = snap.docs.find((d) => d.id === 'profile');
+  const snap = await getDocs(collection(db, COL.USERS, uid, COL.SETTINGS));
+  const profile = snap.docs.find((d) => d.id === COL.PROFILE);
   return profile ? profile.data() : null;
 }
 

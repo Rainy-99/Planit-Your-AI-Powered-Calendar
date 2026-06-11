@@ -1,8 +1,8 @@
 // app/(tabs)/task.jsx
 import React, { useState, useMemo } from "react";
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, SectionList, ScrollView, StyleSheet, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useTheme, FAB, Chip, Searchbar } from "react-native-paper";
+import { useTheme, FAB, Chip, Searchbar, Snackbar } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import dayjs from "dayjs";
 import { useTaskStore } from "../../store/taskStore";
@@ -15,6 +15,8 @@ const FILTERS = ["All", "To-Do", "Completed", "Overdue"];
 export default function TaskScreen() {
   const theme = useTheme();
   const tasks = useTaskStore((s) => s.tasks);
+  const errorMsg = useTaskStore((s) => s.errorMsg);
+  const clearErrorMsg = useTaskStore((s) => s.clearErrorMsg);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
   const [searchVisible, setSearchVisible] = useState(false);
@@ -97,8 +99,6 @@ export default function TaskScreen() {
     }));
   }, [filtered]);
 
-  const isEmpty = grouped.length === 0;
-
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: theme.colors.background }]}
@@ -174,48 +174,46 @@ export default function TaskScreen() {
       </ScrollView>
 
       {/* Task list */}
-      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-        {isEmpty ? (
-          <EmptyState theme={theme} />
-        ) : (
-          grouped.map(({ label, tasks: groupTasks }) => (
-            <View key={label}>
-              <View
-                style={[
-                  styles.sectionHeader,
-                  { borderBottomColor: theme.colors.outline },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.sectionLabel,
-                    {
-                      color:
-                        label === "Overdue"
-                          ? theme.colors.error
-                          : theme.colors.onSurfaceVariant,
-                    },
-                  ]}
-                >
-                  {label}
-                </Text>
-                <Text
-                  style={[
-                    styles.sectionCount,
-                    { color: theme.colors.onSurfaceVariant },
-                  ]}
-                >
-                  {groupTasks.length}
-                </Text>
-              </View>
-              {groupTasks.map((task) => (
-                <TaskListItem key={task.taskId} task={task} />
-              ))}
-            </View>
-          ))
+      <SectionList
+        style={{ flex: 1 }}
+        sections={grouped.map(({ label, tasks: groupTasks }) => ({
+          title: label,
+          data: groupTasks,
+        }))}
+        keyExtractor={(task) => task.taskId}
+        renderItem={({ item }) => <TaskListItem task={item} />}
+        renderSectionHeader={({ section }) => (
+          <View
+            style={[
+              styles.sectionHeader,
+              { borderBottomColor: theme.colors.outline },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionLabel,
+                {
+                  color:
+                    section.title === "Overdue"
+                      ? theme.colors.error
+                      : theme.colors.onSurfaceVariant,
+                },
+              ]}
+            >
+              {section.title}
+            </Text>
+            <Text
+              style={[styles.sectionCount, { color: theme.colors.onSurfaceVariant }]}
+            >
+              {section.data.length}
+            </Text>
+          </View>
         )}
-        <View style={{ height: 100 }} />
-      </ScrollView>
+        ListEmptyComponent={<EmptyState theme={theme} />}
+        ListFooterComponent={<View style={{ height: 100 }} />}
+        showsVerticalScrollIndicator={false}
+        stickySectionHeadersEnabled={false}
+      />
 
       {/* FAB */}
       <FAB
@@ -230,6 +228,14 @@ export default function TaskScreen() {
         mode="task"
         onClose={() => setShowAdd(false)}
       />
+
+      <Snackbar
+        visible={!!errorMsg}
+        onDismiss={clearErrorMsg}
+        duration={3500}
+      >
+        {errorMsg}
+      </Snackbar>
 
       {/* Persistent chat sheet — always visible at snap 0 (input bar only) */}
       <ChatBottomSheet />

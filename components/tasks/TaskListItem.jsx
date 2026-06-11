@@ -1,5 +1,5 @@
 // components/tasks/TaskListItem.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import Animated, {
   useSharedValue,
@@ -8,49 +8,59 @@ import Animated, {
   withSequence,
   interpolateColor,
 } from 'react-native-reanimated';
-import { useTheme, Checkbox } from 'react-native-paper';
+import { useTheme } from 'react-native-paper';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import dayjs from 'dayjs';
-import { useRouter } from 'expo-router';
 import { useTaskStore } from '../../store/taskStore';
+import { useSettingsStore } from '../../store/settingsStore';
+import { useDetailSheetStore } from '../../store/detailSheetStore';
 import { Semantic } from '../../constants/colors';
+import SwipeableRow from '../common/SwipeableRow';
+import DeleteActionSheet from '../common/DeleteActionSheet';
+import AddSheet from '../sheets/AddSheet';
 
-export default function TaskListItem({ task }) {
-  const theme   = useTheme();
-  const router  = useRouter();
-  const { toggleComplete } = useTaskStore();
+function TaskListItem({ task }) {
+  const theme    = useTheme();
+  const darkMode = useSettingsStore((s) => s.darkMode);
+  const { toggleComplete, deleteTask } = useTaskStore();
+  const { openTask } = useDetailSheetStore();
+
+  const [showDelete, setShowDelete] = useState(false);
 
   const checkboxScale  = useSharedValue(1);
   const strikeProgress = useSharedValue(task.isCompleted ? 1 : 0);
   const bgProgress     = useSharedValue(task.isCompleted ? 1 : 0);
   const badgeOpacity   = useSharedValue(task.isCompleted ? 0 : 1);
 
-  const isOverdue = !task.isCompleted && dayjs(task.deadline).isBefore(dayjs(), 'minute');
-  const overdueDays = dayjs().diff(dayjs(task.deadline), 'day');
+  const isOverdue   = !task?.isCompleted && !!task?.deadline && dayjs(task.deadline).isBefore(dayjs(), 'minute');
+  const overdueDays = task?.deadline ? dayjs().diff(dayjs(task.deadline), 'day') : 0;
 
-  // Capture theme colors as primitives so worklets can safely close over them
   const surfaceColor        = theme.colors.surface;
   const surfaceVariantColor = theme.colors.surfaceVariant;
   const onSurfaceColor      = theme.colors.onSurface;
-  const completedColor      = Semantic.taskCompletedLight;
+  const completedColor      = darkMode ? Semantic.taskCompletedDark : Semantic.taskCompletedLight;
 
   async function handleCheck() {
-    // 1. Checkbox bounce
     checkboxScale.value = withSequence(
       withTiming(0.8, { duration: 80 }),
       withTiming(1.0, { duration: 120 }),
     );
-
-    if (!task.isCompleted) {
-      strikeProgress.value = withTiming(1, { duration: 300 }); // 2. Strikethrough expand
-      bgProgress.value     = withTiming(1, { duration: 300 }); // 3. Card bg fade
-      badgeOpacity.value   = withTiming(0, { duration: 200 }); // 4. Overdue badge fade out
+    if (!task?.isCompleted) {
+      strikeProgress.value = withTiming(1, { duration: 300 });
+      bgProgress.value     = withTiming(1, { duration: 300 });
+      badgeOpacity.value   = withTiming(0, { duration: 200 });
     } else {
       strikeProgress.value = withTiming(0, { duration: 200 });
       bgProgress.value     = withTiming(0, { duration: 200 });
       badgeOpacity.value   = withTiming(1, { duration: 150 });
     }
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    if (task?.taskId) await toggleComplete(task.taskId);
+  }
 
-    await toggleComplete(task.taskId);
+  async function handleDelete() {
+    setShowDelete(false);
+    if (task?.taskId) await deleteTask(task.taskId);
   }
 
   const checkboxStyle = useAnimatedStyle(() => ({
@@ -74,57 +84,80 @@ export default function TaskListItem({ task }) {
   }));
 
   return (
-    <Animated.View style={[styles.container, cardStyle, { borderColor: theme.colors.outline }]}>
-      <Animated.View style={checkboxStyle}>
-        <Checkbox
-          status={task.isCompleted ? 'checked' : 'unchecked'}
-          onPress={handleCheck}
-          color={theme.colors.primary}
-          uncheckedColor={theme.colors.onSurfaceVariant}
-        />
-      </Animated.View>
-
-      <TouchableOpacity style={styles.content} onPress={() => router.push(`/task/${task.taskId}`)}>
-        <View style={styles.titleRow}>
-          <View style={styles.titleWrapper}>
-            <Animated.Text numberOfLines={1} style={[styles.title, titleStyle]}>
-              {task.title}
-            </Animated.Text>
-            <Animated.View
-              style={[
-                styles.strikeOverlay,
-                { backgroundColor: Semantic.taskCompletedLight },
-                strikeStyle,
-              ]}
-            />
-          </View>
-        </View>
-
-        <View style={styles.meta}>
-          <Text style={[styles.deadline, { color: isOverdue ? Semantic.overdueLight : theme.colors.onSurfaceVariant }]}>
-            {dayjs(task.deadline).format('MMM D, h:mm A')}
-          </Text>
-          {isOverdue && !task.isCompleted && (
-            <Animated.View style={[styles.overdueBadge, { backgroundColor: theme.colors.errorContainer }, badgeStyle]}>
-              <Text style={[styles.overdueBadgeText, { color: theme.colors.error }]}>
-                Overdue {overdueDays > 0 ? `${overdueDays}d` : ''}
-              </Text>
+    <>
+      <SwipeableRow
+        onSwipeLeft={() => setShowDelete(true)}
+        swipeLeftColor={theme.colors.error}
+        style={styles.swipeRow}
+      >
+        <Animated.View style={[styles.card, cardStyle, { borderColor: theme.colors.outline }]}>
+          <TouchableOpacity onPress={handleCheck} style={styles.checkboxHitArea}>
+            <Animated.View style={[
+              styles.checkbox,
+              checkboxStyle,
+              task?.isCompleted
+                ? { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary }
+                : { backgroundColor: 'transparent', borderColor: theme.colors.onSurfaceVariant },
+            ]}>
+              {task?.isCompleted && (
+                <MaterialCommunityIcons name="check" size={14} color="#fff" />
+              )}
             </Animated.View>
-          )}
-        </View>
-      </TouchableOpacity>
+          </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => router.push(`/task/${task.taskId}`)}>
-        <Text style={[styles.chevron, { color: theme.colors.onSurfaceVariant }]}>›</Text>
-      </TouchableOpacity>
-    </Animated.View>
+          <TouchableOpacity style={styles.content} onPress={() => openTask(task?.taskId)}>
+            <View style={styles.titleRow}>
+              <View style={styles.titleWrapper}>
+                <Animated.Text numberOfLines={1} style={[styles.title, titleStyle]}>
+                  {task?.title}
+                </Animated.Text>
+                <Animated.View
+                  style={[
+                    styles.strikeOverlay,
+                    { backgroundColor: completedColor },
+                    strikeStyle,
+                  ]}
+                />
+              </View>
+            </View>
+
+            <View style={styles.meta}>
+              <Text style={[styles.deadline, { color: isOverdue ? Semantic.overdueLight : theme.colors.onSurfaceVariant }]}>
+                {task?.deadline ? dayjs(task.deadline).format('MMM D, h:mm A') : ''}
+              </Text>
+              {isOverdue && !task?.isCompleted && (
+                <Animated.View style={[styles.overdueBadge, { backgroundColor: theme.colors.errorContainer }, badgeStyle]}>
+                  <Text style={[styles.overdueBadgeText, { color: theme.colors.error }]}>
+                    {overdueDays > 0 ? `${overdueDays} ${overdueDays === 1 ? 'day' : 'days'} overdue` : 'Overdue'}
+                  </Text>
+                </Animated.View>
+              )}
+            </View>
+          </TouchableOpacity>
+
+          <TouchableOpacity onPress={() => openTask(task?.taskId)}>
+            <Text style={[styles.chevron, { color: theme.colors.onSurfaceVariant }]}>›</Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </SwipeableRow>
+
+      <DeleteActionSheet
+        visible={showDelete}
+        isRepeat={false}
+        onDeleteSingle={handleDelete}
+        onCancel={() => setShowDelete(false)}
+      />
+    </>
   );
 }
 
+export default React.memo(TaskListItem);
+
 const styles = StyleSheet.create({
-  container: {
+  swipeRow: { marginHorizontal: 16, marginVertical: 6 },
+  card: {
     flexDirection: 'row', alignItems: 'center',
-    borderRadius: 12, marginHorizontal: 16, marginBottom: 8,
+    borderRadius: 12,
     paddingRight: 12, borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
@@ -143,4 +176,13 @@ const styles = StyleSheet.create({
   overdueBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
   overdueBadgeText: { fontSize: 11, fontWeight: '600' },
   chevron: { fontSize: 20, paddingLeft: 4 },
+  checkboxHitArea: { padding: 12 },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

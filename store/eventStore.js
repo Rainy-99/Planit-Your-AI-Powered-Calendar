@@ -9,17 +9,24 @@ import {
   fsAddEvent, fsUpdateEvent, fsDeleteEvent, fsSubscribeEvents,
 } from '../services/firebase';
 import {
-  scheduleEventNotification, cancelNotification,
+  scheduleEventNotification, cancelNotification, notifId,
 } from '../services/notifications';
 
-let unsubFirestore = null;
+function isOfflineError(err) {
+  return err?.code === 'unavailable' || /unavailable|network|offline/i.test(err?.message || '');
+}
 
 export const useEventStore = create(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      let unsubFirestore = null;
+      return {
       events: [],
       userId: null,
       isLoggedIn: false,
+      errorMsg: null,
+
+      clearErrorMsg: () => set({ errorMsg: null }),
 
       // ── Hydrate from Firestore (call after login) ────────────────────
       startSync: (uid) => {
@@ -43,6 +50,9 @@ export const useEventStore = create(
 
       // ── Add ─────────────────────────────────────────────────────────
       addEvent: async (eventData) => {
+        if (!eventData.title?.trim()) throw new Error('[addEvent] title is required');
+        if (!eventData.startTime)     throw new Error('[addEvent] startTime is required');
+        if (!eventData.endTime)       throw new Error('[addEvent] endTime is required');
         const { userId, isLoggedIn } = get();
         const now = dayjs().toISOString();
         const localId = uuidv4();
@@ -66,13 +76,23 @@ export const useEventStore = create(
         };
 
         if (isLoggedIn) {
-          // Firestore write; onSnapshot will update the store
-          await fsAddEvent(userId, { ...event, localId: null });
+          try {
+            await fsAddEvent(userId, { ...event, localId: null });
+          } catch (err) {
+            if (isOfflineError(err)) {
+              set((state) => ({
+                events: [...state.events, event],
+                errorMsg: 'Saved offline, will sync when reconnected.',
+              }));
+            } else {
+              set({ errorMsg: 'Something went wrong. Please try again.' });
+              throw err;
+            }
+          }
         } else {
           set((state) => ({ events: [...state.events, event] }));
         }
 
-        // Schedule notification
         await scheduleEventNotification(event);
       },
 
@@ -83,7 +103,21 @@ export const useEventStore = create(
         const updated = { ...updates, updatedAt: now };
 
         if (isLoggedIn) {
-          await fsUpdateEvent(userId, eventId, updated);
+          try {
+            await fsUpdateEvent(userId, eventId, updated);
+          } catch (err) {
+            if (isOfflineError(err)) {
+              set((state) => ({
+                events: state.events.map((e) =>
+                  e.eventId === eventId ? { ...e, ...updated } : e
+                ),
+                errorMsg: 'Saved offline, will sync when reconnected.',
+              }));
+            } else {
+              set({ errorMsg: 'Something went wrong. Please try again.' });
+              throw err;
+            }
+          }
         } else {
           set((state) => ({
             events: state.events.map((e) =>
@@ -92,10 +126,9 @@ export const useEventStore = create(
           }));
         }
 
-        // Re-schedule notification
         const evt = events.find((e) => e.eventId === eventId);
         if (evt) {
-          await cancelNotification(`event_${eventId}`);
+          await cancelNotification(notifId.event(eventId));
           await scheduleEventNotification({ ...evt, ...updated });
         }
       },
@@ -103,10 +136,22 @@ export const useEventStore = create(
       // ── Delete ───────────────────────────────────────────────────────
       deleteEvent: async (eventId) => {
         const { userId, isLoggedIn } = get();
-        await cancelNotification(`event_${eventId}`);
+        await cancelNotification(notifId.event(eventId));
 
         if (isLoggedIn) {
-          await fsDeleteEvent(userId, eventId);
+          try {
+            await fsDeleteEvent(userId, eventId);
+          } catch (err) {
+            if (isOfflineError(err)) {
+              set((state) => ({
+                events: state.events.filter((e) => e.eventId !== eventId),
+                errorMsg: 'Saved offline, will sync when reconnected.',
+              }));
+            } else {
+              set({ errorMsg: 'Something went wrong. Please try again.' });
+              throw err;
+            }
+          }
         } else {
           set((state) => ({
             events: state.events.filter((e) => e.eventId !== eventId),
@@ -124,7 +169,8 @@ export const useEventStore = create(
           repeat: { ...evt.repeat, excludeDates },
         });
       },
-    }),
+      };
+    },
     {
       name: 'events',
       storage: createJSONStorage(() => AsyncStorage),

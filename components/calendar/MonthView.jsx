@@ -1,16 +1,90 @@
 // components/calendar/MonthView.jsx
-import React, { useMemo } from 'react';
+import React, { useMemo, useCallback } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useTheme } from 'react-native-paper';
 import dayjs from 'dayjs';
 import { EventColors, Semantic } from '../../constants/colors';
 import { useSettingsStore } from '../../store/settingsStore';
 
+const EMPTY_ARR = [];
+
+// DayCell receives pre-filtered dayEvents/dayTasks from parent to avoid
+// O(n) filter × 35 cells on every render.
+const DayCell = React.memo(function DayCell({ date, dayEvents = EMPTY_ARR, dayTasks = EMPTY_ARR, onPress, isToday, inMonth, darkMode, theme }) {
+
+  return (
+    <TouchableOpacity
+      style={styles.dayCell}
+      onPress={() => onPress(date)}
+      activeOpacity={0.7}
+    >
+      {/* Date number */}
+      <View style={[
+        styles.dateCircle,
+        isToday && { backgroundColor: darkMode ? Semantic.todayDark : Semantic.todayLight },
+      ]}>
+        <Text style={[
+          styles.dateText,
+          { color: isToday ? '#fff' : inMonth ? theme.colors.onSurface : theme.colors.onSurfaceVariant },
+          isToday && { fontWeight: '700' },
+        ]}>
+          {date.date()}
+        </Text>
+      </View>
+
+      {/* Events: colored filled chips, up to 2 */}
+      {dayEvents.slice(0, 2).map((e, i) => {
+        const col = EventColors[e.color]?.[darkMode ? 'dark' : 'light'];
+        return (
+          <View key={`e${i}`} style={[styles.chip, { backgroundColor: col?.bg || theme.colors.primaryContainer }]}>
+            <Text numberOfLines={1} style={[styles.chipText, { color: col?.primary || theme.colors.primary }]}>{e.title}</Text>
+          </View>
+        );
+      })}
+      {dayEvents.length > 2 && (
+        <Text style={[styles.moreText, { color: theme.colors.onSurfaceVariant }]}>
+          +{dayEvents.length - 2} more
+        </Text>
+      )}
+
+      {/* Tasks: filled amber chips, up to remaining slots */}
+      {dayTasks.slice(0, Math.max(0, 3 - Math.min(dayEvents.length, 2))).map((t, i) => (
+        <View key={`t${i}`} style={[styles.chip, {
+          backgroundColor: t.isCompleted ? Semantic.taskCompletedBg : Semantic.taskIncompleteBg,
+        }]}>
+          <Text numberOfLines={1} style={[styles.chipText, {
+            color: t.isCompleted ? Semantic.taskCompletedLight : Semantic.taskIncompleteLight,
+            textDecorationLine: t.isCompleted ? 'line-through' : 'none',
+          }]}>{t.title}</Text>
+        </View>
+      ))}
+    </TouchableOpacity>
+  );
+});
+
 export default function MonthView({ year, month, events, tasks, onDatePress }) {
   const theme = useTheme();
   const darkMode = useSettingsStore((s) => s.darkMode);
+  const today = dayjs();
 
-  // Build dynamic grid — only as many rows as the month actually needs (5 or 6)
+  const eventsByDate = useMemo(() => {
+    const map = {};
+    for (const e of events) {
+      const key = dayjs(e.startTime).format('YYYY-MM-DD');
+      (map[key] ??= []).push(e);
+    }
+    return map;
+  }, [events]);
+
+  const tasksByDate = useMemo(() => {
+    const map = {};
+    for (const t of tasks) {
+      const key = dayjs(t.deadline).format('YYYY-MM-DD');
+      (map[key] ??= []).push(t);
+    }
+    return map;
+  }, [tasks]);
+
   const weeks = useMemo(() => {
     const firstDay = dayjs(new Date(year, month, 1));
     const start = firstDay.startOf('week');
@@ -27,17 +101,12 @@ export default function MonthView({ year, month, events, tasks, onDatePress }) {
     return grid;
   }, [year, month]);
 
-  function getItemsForDay(date) {
-    const dateStr = date.format('YYYY-MM-DD');
-    const dayEvents = events.filter((e) => dayjs(e.startTime).format('YYYY-MM-DD') === dateStr);
-    const dayTasks  = tasks.filter((t)  => dayjs(t.deadline).format('YYYY-MM-DD') === dateStr);
-    return { dayEvents, dayTasks };
-  }
-
-  const isCurrentMonth = (date) => date.month() === month;
+  const handleDatePress = useCallback((date) => {
+    onDatePress(date);
+  }, [onDatePress]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background, marginHorizontal: 16 }}>
       {/* Weekday headers */}
       <View style={styles.weekHeader}>
         {['SUN','MON','TUE','WED','THU','FRI','SAT'].map((d) => (
@@ -49,56 +118,19 @@ export default function MonthView({ year, month, events, tasks, onDatePress }) {
       <View style={{ flex: 1, justifyContent: 'space-between' }}>
         {weeks.map((week, wi) => (
           <View key={wi} style={[styles.weekRow, { borderTopColor: theme.colors.outline }]}>
-            {week.map((date, di) => {
-              const { dayEvents, dayTasks } = getItemsForDay(date);
-              const inMonth = isCurrentMonth(date);
-              const todayFlag = dayjs().isSame(date, 'day');
-
-              return (
-                <TouchableOpacity
-                  key={di}
-                  style={styles.dayCell}
-                  onPress={() => onDatePress(date)}
-                  activeOpacity={0.7}
-                >
-                  {/* Date number */}
-                  <View style={[
-                    styles.dateCircle,
-                    todayFlag && { backgroundColor: darkMode ? Semantic.todayDark : Semantic.todayLight },
-                  ]}>
-                    <Text style={[
-                      styles.dateText,
-                      { color: todayFlag ? '#fff' : inMonth ? theme.colors.onSurface : theme.colors.onSurfaceVariant },
-                      todayFlag && { fontWeight: '700' },
-                    ]}>
-                      {date.date()}
-                    </Text>
-                  </View>
-
-                  {/* Events: colored filled chips, up to 2 */}
-                  {dayEvents.slice(0, 2).map((e, i) => {
-                    const col = EventColors[e.color]?.[darkMode ? 'dark' : 'light'];
-                    return (
-                      <View key={`e${i}`} style={[styles.chip, { backgroundColor: col?.bg || theme.colors.primaryContainer }]}>
-                        <Text numberOfLines={1} style={[styles.chipText, { color: col?.primary || theme.colors.primary }]}>{e.title}</Text>
-                      </View>
-                    );
-                  })}
-
-                  {/* Tasks: filled amber chips, up to remaining slots */}
-                  {dayTasks.slice(0, Math.max(0, 3 - Math.min(dayEvents.length, 2))).map((t, i) => (
-                    <View key={`t${i}`} style={[styles.chip, {
-                      backgroundColor: t.isCompleted ? 'rgba(174,174,178,0.2)' : 'rgba(245,166,35,0.18)',
-                    }]}>
-                      <Text numberOfLines={1} style={[styles.chipText, {
-                        color: t.isCompleted ? Semantic.taskCompletedLight : Semantic.taskIncompleteLight,
-                        textDecorationLine: t.isCompleted ? 'line-through' : 'none',
-                      }]}>{t.title}</Text>
-                    </View>
-                  ))}
-                </TouchableOpacity>
-              );
-            })}
+            {week.map((date, di) => (
+              <DayCell
+                key={di}
+                date={date}
+                dayEvents={eventsByDate[date.format('YYYY-MM-DD')] ?? EMPTY_ARR}
+                dayTasks={tasksByDate[date.format('YYYY-MM-DD')] ?? EMPTY_ARR}
+                onPress={handleDatePress}
+                isToday={today.isSame(date, 'day')}
+                inMonth={date.month() === month}
+                darkMode={darkMode}
+                theme={theme}
+              />
+            ))}
           </View>
         ))}
       </View>
@@ -115,4 +147,5 @@ const styles = StyleSheet.create({
   dateText: { fontSize: 13 },
   chip: { width: '100%', borderRadius: 4, paddingHorizontal: 3, paddingVertical: 1, marginBottom: 2 },
   chipText: { fontSize: 9, fontWeight: '500' },
+  moreText: { fontSize: 9, paddingHorizontal: 3 },
 });

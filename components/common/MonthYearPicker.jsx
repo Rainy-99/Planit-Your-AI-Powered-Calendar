@@ -68,9 +68,9 @@ export default function MonthYearPicker({ sheetRef, initialMonth, initialYear, o
           <TouchableOpacity onPress={handleCancel} style={styles.headerSide}>
             <Text style={[styles.headerBtn, { color: theme.colors.onSurfaceVariant }]}>Cancel</Text>
           </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: theme.colors.onSurface }]}>選擇月份</Text>
+          <Text style={[styles.headerTitle, { color: theme.colors.onSurface }]}>Select Month</Text>
           <TouchableOpacity onPress={handleConfirm} style={[styles.headerSide, styles.headerRight]}>
-            <Text style={[styles.headerBtn, styles.confirmBtn]}>Confirm</Text>
+            <Text style={[styles.headerBtn, styles.confirmBtn, { color: theme.colors.primary }]}>Confirm</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.pickerRow}>
@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   headerRight: { alignItems: 'flex-end' },
   headerTitle: { flex: 1, fontSize: 17, fontWeight: '600', textAlign: 'center' },
   headerBtn: { fontSize: 16 },
-  confirmBtn: { color: '#4A90D9', fontWeight: '600' },
+  confirmBtn: { fontWeight: '600' },
   pickerRow: { flexDirection: 'row' },
   divider: {
     width: 1,

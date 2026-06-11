@@ -5,7 +5,7 @@ import {
   Modal, Pressable, KeyboardAvoidingView, Platform, TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useTheme, Switch, Snackbar, Divider } from 'react-native-paper';
+import { useTheme, Switch, Snackbar, Divider, Portal, Dialog, Button, Paragraph } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import PickerColumn from '../../components/common/PickerColumn';
@@ -21,6 +21,7 @@ const HOURS   = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
 const MINUTES = Array.from({ length: 60 }, (_, i) => String(i).padStart(2, '0'));
 
 function EditSheet({ visible, title, onDone, onClose, children, surface, sub, txt }) {
+  const theme = useTheme();
   return (
     <Modal
       visible={visible}
@@ -31,14 +32,14 @@ function EditSheet({ visible, title, onDone, onClose, children, surface, sub, tx
       <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onClose} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[styles.sheetContent, { backgroundColor: surface }]}>
-          <View style={styles.sheetHandle} />
+          <View style={[styles.sheetHandle, { backgroundColor: theme.colors.outline }]} />
           <View style={styles.sheetHeader}>
             <TouchableOpacity onPress={onClose}>
               <Text style={{ color: sub, fontSize: 16 }}>Cancel</Text>
             </TouchableOpacity>
             <Text style={{ color: txt, fontSize: 17, fontWeight: '600' }}>{title}</Text>
             <TouchableOpacity onPress={onDone}>
-              <Text style={{ color: '#4A90D9', fontSize: 16, fontWeight: '600' }}>Done</Text>
+              <Text style={{ color: theme.colors.primary, fontSize: 16, fontWeight: '600' }}>Done</Text>
             </TouchableOpacity>
           </View>
           {children}
@@ -62,8 +63,9 @@ export default function SettingsScreen() {
   const events = useEventStore((s) => s.events);
   const tasks  = useTaskStore((s) => s.tasks);
 
-  const [snackMsg, setSnackMsg]   = useState('');
-  const [showSnack, setShowSnack] = useState(false);
+  const [snackMsg, setSnackMsg]       = useState('');
+  const [showSnack, setShowSnack]     = useState(false);
+  const [showSignOutDialog, setShowSignOutDialog] = useState(false);
 
   const [agentNameVisible, setAgentNameVisible]       = useState(false);
   const [personalityVisible, setPersonalityVisible]   = useState(false);
@@ -190,7 +192,7 @@ export default function SettingsScreen() {
             onPress={openAgentNameSheet}
             activeOpacity={0.7}
           >
-            <MaterialCommunityIcons name="creation" size={20} color="#4A90D9" style={styles.rowIcon} />
+            <MaterialCommunityIcons name="creation" size={20} color={pri} style={styles.rowIcon} />
             <Text style={[styles.rowLabel, { color: txt }]}>Agent Name</Text>
             <Text style={[styles.valueLabel, { color: sub }]} numberOfLines={1}>
               {agentName || 'Not set'}
@@ -203,7 +205,7 @@ export default function SettingsScreen() {
             onPress={openPersonalitySheet}
             activeOpacity={0.7}
           >
-            <MaterialCommunityIcons name="account-outline" size={20} color="#4A90D9" style={styles.rowIcon} />
+            <MaterialCommunityIcons name="account-outline" size={20} color={pri} style={styles.rowIcon} />
             <Text style={[styles.rowLabel, { color: txt }]}>Personality Prompt</Text>
             <MaterialCommunityIcons name="chevron-right" size={20} color={sub} />
           </TouchableOpacity>
@@ -254,7 +256,7 @@ export default function SettingsScreen() {
               <Text style={[styles.sectionLabel, { color: sub }]}>ACCOUNT</Text>
               <TouchableOpacity
                 style={[styles.navRow, { backgroundColor: row }]}
-                onPress={handleSignOut}
+                onPress={() => setShowSignOutDialog(true)}
                 activeOpacity={0.7}
               >
                 <MaterialCommunityIcons name="logout" size={20} color={theme.colors.error} style={styles.rowIcon} />
@@ -269,6 +271,28 @@ export default function SettingsScreen() {
         <Snackbar visible={showSnack} onDismiss={() => setShowSnack(false)} duration={2500}>
           {snackMsg}
         </Snackbar>
+
+        <Portal>
+          <Dialog
+            visible={showSignOutDialog}
+            onDismiss={() => setShowSignOutDialog(false)}
+            style={{ borderRadius: 28 }}
+          >
+            <Dialog.Title>Sign Out</Dialog.Title>
+            <Dialog.Content>
+              <Paragraph>You'll be signed out. Your local data will be kept.</Paragraph>
+            </Dialog.Content>
+            <Dialog.Actions>
+              <Button onPress={() => setShowSignOutDialog(false)}>Cancel</Button>
+              <Button
+                onPress={() => { setShowSignOutDialog(false); handleSignOut(); }}
+                textColor={theme.colors.error}
+              >
+                Sign Out
+              </Button>
+            </Dialog.Actions>
+          </Dialog>
+        </Portal>
       </SafeAreaView>
 
       {/* Agent Name sheet */}
@@ -335,12 +359,12 @@ export default function SettingsScreen() {
             >
               <Text style={[styles.reminderHeaderBtn, { color: sub }]}>Cancel</Text>
             </TouchableOpacity>
-            <Text style={[styles.reminderSheetTitle, { color: txt }]}>設定提醒時間</Text>
+            <Text style={[styles.reminderSheetTitle, { color: txt }]}>Set Reminder Time</Text>
             <TouchableOpacity
               onPress={handleReminderTimeDone}
               style={[styles.reminderSheetSide, styles.reminderSheetRight]}
             >
-              <Text style={[styles.reminderHeaderBtn, styles.reminderDoneBtn]}>Confirm</Text>
+              <Text style={[styles.reminderHeaderBtn, styles.reminderDoneBtn, { color: pri }]}>Confirm</Text>
             </TouchableOpacity>
           </View>
           <View style={styles.reminderPickerRow}>
@@ -408,7 +432,7 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   sheetHandle: {
-    width: 36, height: 4, borderRadius: 2, backgroundColor: '#ccc',
+    width: 36, height: 4, borderRadius: 2,
     alignSelf: 'center', marginBottom: 12,
   },
   sheetHeader: {
@@ -441,7 +465,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   reminderHeaderBtn: { fontSize: 16 },
-  reminderDoneBtn: { color: '#4A90D9', fontWeight: '600' },
+  reminderDoneBtn: { fontWeight: '600' },
   reminderPickerRow: { flexDirection: 'row' },
   reminderPickerDivider: {
     width: 1,

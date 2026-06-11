@@ -20,7 +20,8 @@ export const useSettingsStore = create(
       userId: null,
       isLoggedIn: false,
 
-      setUserId: (userId, isLoggedIn = false) => set({ userId, isLoggedIn }),
+      setUserId: (userId, isLoggedIn = false) =>
+        set({ userId, isLoggedIn, ...(!isLoggedIn && { syncEnabled: false }) }),
 
       updateSettings: async (updates) => {
         set(updates);

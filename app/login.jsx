@@ -17,7 +17,8 @@ export default function LoginPage() {
   const [showSnack, setShowSnack] = useState(false);
 
   async function handleSignIn() {
-    if (!email || !password) return;
+    if (!email.trim()) { setSnack('Please enter your email.'); setShowSnack(true); return; }
+    if (!password) { setSnack('Please enter your password.'); setShowSnack(true); return; }
     setLoading(true);
     try {
       await signIn(email.trim(), password);

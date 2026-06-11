@@ -9,7 +9,12 @@ export default {
     splash: {
       image: "./assets/icon.png",
       resizeMode: "contain",
-      backgroundColor: "#4A90D9",
+      backgroundColor: "#ffffff",
+      dark: {
+        image: "./assets/icon.png",
+        resizeMode: "contain",
+        backgroundColor: "#1C1C1E",
+      },
     },
     assetBundlePatterns: ["**/*"],
     ios: {
@@ -22,7 +27,7 @@ export default {
     android: {
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
-        backgroundColor: "#4A90D9",
+        // backgroundColor: "#4A90D9"
       },
       package: "com.planit.app",
       softwareKeyboardLayoutMode: "pan",
@@ -33,7 +38,7 @@ export default {
         "expo-notifications",
         {
           icon: "./assets/icon.png",
-          color: "#4A90D9",
+          // color: "#4A90D9"
         },
       ],
     ],

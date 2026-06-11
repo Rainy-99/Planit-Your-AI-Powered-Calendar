@@ -48,6 +48,8 @@ export const Semantic = {
   overdueDark: '#FF8080',
   todayLight: '#FF6B6B',
   todayDark: '#FF8080',
+  taskIncompleteBg: 'rgba(245,166,35,0.18)',
+  taskCompletedBg:  'rgba(174,174,178,0.20)',
 };
 
 // Event color picker options

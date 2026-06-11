@@ -1,16 +1,15 @@
 // app/(tabs)/calendar.jsx
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import {
   View, Text, TouchableOpacity, TouchableWithoutFeedback, StyleSheet,
   Animated as RNAnimated, Easing as RNEasing, Dimensions,
 } from "react-native";
 import Animated, {
-  useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing,
+  useSharedValue, useAnimatedStyle, withTiming, runOnJS, Easing, cancelAnimation,
 } from "react-native-reanimated";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme, FAB, IconButton, Icon } from "react-native-paper";
-import { useRouter } from "expo-router";
 import dayjs from "dayjs";
 import { useEventStore } from "../../store/eventStore";
 import { useTaskStore } from "../../store/taskStore";
@@ -22,12 +21,13 @@ import AddSheet from "../../components/sheets/AddSheet";
 import ChatBottomSheet from "../../components/sheets/ChatBottomSheet";
 import MonthYearPicker from "../../components/common/MonthYearPicker";
 import { expandRepeatEvents } from "../../lib/repeatUtils";
+import { useDetailSheetStore } from "../../store/detailSheetStore";
 
 const VIEWS = ["Month", "Week", "Today"];
 
 export default function CalendarScreen() {
   const theme = useTheme();
-  const router = useRouter();
+  const { openEvent, openTask } = useDetailSheetStore();
   const events = useEventStore((s) => s.events);
   const tasks = useTaskStore((s) => s.tasks);
 
@@ -90,27 +90,38 @@ export default function CalendarScreen() {
     });
   }
 
-  const expandedEvents = useMemo(
-    () => expandRepeatEvents(events, currentDate),
-    [events, currentDate],
-  );
+  // Only recompute when the year/month changes, not on every day navigation in Today view.
+  // expandRepeatEvents uses a ±1-month window, so day-level changes within the same
+  // month produce identical output.
+  const expandKey = `${currentDate.year()}-${currentDate.month()}`;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const expandedEvents = useMemo(() => expandRepeatEvents(events, currentDate), [events, expandKey]);
 
   const month = currentDate.month();
   const year = currentDate.year();
 
-  function goBack() {
+  const goBack = useCallback(() => {
     if (viewIndex === 0) setCurrentDate((d) => d.subtract(1, "month"));
     else if (viewIndex === 1) setCurrentDate((d) => d.subtract(1, "week"));
     else setCurrentDate((d) => d.subtract(1, "day"));
-  }
-  function goForward() {
+  }, [viewIndex]);
+  const goForward = useCallback(() => {
     if (viewIndex === 0) setCurrentDate((d) => d.add(1, "month"));
     else if (viewIndex === 1) setCurrentDate((d) => d.add(1, "week"));
     else setCurrentDate((d) => d.add(1, "day"));
-  }
+  }, [viewIndex]);
   function goToday() {
     setCurrentDate(dayjs());
   }
+
+  // Stable refs so the memoized gesture always calls the latest goBack/goForward
+  // without needing to be recreated when viewIndex changes.
+  const goBackRef = useRef(goBack);
+  const goForwardRef = useRef(goForward);
+  goBackRef.current = goBack;
+  goForwardRef.current = goForward;
+  const fireGoBack = useCallback(() => goBackRef.current(), []);
+  const fireGoForward = useCallback(() => goForwardRef.current(), []);
 
   function handleDatePress(date) {
     setDaySheetDate(date);
@@ -118,7 +129,8 @@ export default function CalendarScreen() {
   }
 
   function handleAddFromFAB() {
-    setAddSheetDate(null);
+    const prefill = viewIndex === 1 ? currentDate.startOf('week') : viewIndex === 2 ? currentDate : null;
+    setAddSheetDate(prefill);
     setShowAddSheet(true);
   }
 
@@ -132,6 +144,8 @@ export default function CalendarScreen() {
   const titleText = currentDate.format("YYYY, MMM").toUpperCase();
 
   // ── Month/year picker ──────────────────────────────────────────────────────
+  const appBarRef = useRef(null);
+
   const pickerRef = useRef(null);
   const [pickerMonth, setPickerMonth] = useState(currentDate.month());
   const [pickerYear, setPickerYear] = useState(currentDate.year());
@@ -162,38 +176,71 @@ export default function CalendarScreen() {
   const translateX = useSharedValue(0);
   const opacity    = useSharedValue(1);
 
+  useEffect(() => {
+    return () => {
+      cancelAnimation(translateX);
+      cancelAnimation(opacity);
+    };
+  }, [translateX, opacity]);
+
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
     opacity:   opacity.value,
   }));
 
-  const swipeGesture = Gesture.Pan()
-    .activeOffsetX([-20, 20])
-    .failOffsetY([-10, 10])
-    .onEnd((e) => {
-      'worklet';
-      if (e.translationX < -50) {
-        translateX.value = withTiming(-30, { duration: 110, easing: Easing.out(Easing.cubic) });
-        opacity.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) }, (done) => {
+  const swipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-20, 20])
+        // failOffsetY raised to ±30: the original ±10 caused RNGH v2 to fire
+        // touchesCancelled on child TouchableOpacity elements for any tap with
+        // slight vertical movement (>10 px is common on real devices), making
+        // the entire calendar completely untappable.
+        .failOffsetY([-30, 30])
+        .onEnd((e) => {
           'worklet';
-          if (!done) return;
-          runOnJS(goForward)();
-          translateX.value = 30;
-          translateX.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
-          opacity.value    = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-        });
-      } else if (e.translationX > 50) {
-        translateX.value = withTiming(30, { duration: 110, easing: Easing.out(Easing.cubic) });
-        opacity.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) }, (done) => {
+          if (e.translationX < -50) {
+            translateX.value = withTiming(-30, { duration: 110, easing: Easing.out(Easing.cubic) });
+            opacity.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) }, () => {
+              'worklet';
+              // Always fire — removed `if (!done) return` which left opacity/translateX
+              // stuck at 0/±30 when animations were interrupted by a rapid second swipe.
+              runOnJS(fireGoForward)();
+              translateX.value = 30;
+              translateX.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+              opacity.value    = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+            });
+          } else if (e.translationX > 50) {
+            translateX.value = withTiming(30, { duration: 110, easing: Easing.out(Easing.cubic) });
+            opacity.value = withTiming(0, { duration: 110, easing: Easing.out(Easing.cubic) }, () => {
+              'worklet';
+              runOnJS(fireGoBack)();
+              translateX.value = -30;
+              translateX.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
+              opacity.value    = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
+            });
+          } else {
+            // Sub-threshold swipe: always reset to clean state.
+            translateX.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) });
+            opacity.value    = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+          }
+        })
+        .onFinalize((_, success) => {
           'worklet';
-          if (!done) return;
-          runOnJS(goBack)();
-          translateX.value = -30;
-          translateX.value = withTiming(0, { duration: 220, easing: Easing.out(Easing.cubic) });
-          opacity.value    = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
-        });
-      }
-    });
+          // Only reset on external cancellation (success=false).
+          // For a normal end (success=true), onEnd already started the navigation
+          // animation — resetting here would immediately cancel it.
+          // Since this gesture has no onUpdate that moves translateX/opacity,
+          // on cancellation the values are still at their resting state (1/0),
+          // so these withTiming calls are no-ops in most cases but guarantee
+          // a clean slate if something unusual happened.
+          if (!success) {
+            opacity.value    = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
+            translateX.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.cubic) });
+          }
+        }),
+    [fireGoBack, fireGoForward, translateX, opacity],
+  );
 
   return (
     <SafeAreaView
@@ -201,7 +248,10 @@ export default function CalendarScreen() {
       style={[styles.container, { backgroundColor: theme.colors.background }]}
     >
       {/* AppBar */}
-      <View style={styles.appBar}>
+      <View
+        ref={appBarRef}
+        style={styles.appBar}
+      >
         {/* Left: nav arrows + title */}
         <View style={styles.navCluster}>
           <IconButton
@@ -269,8 +319,8 @@ export default function CalendarScreen() {
               weekStart={weekStart}
               events={expandedEvents}
               tasks={tasks}
-              onEventPress={(e) => router.push(`/event/${e.eventId}`)}
-              onTaskPress={(t) => router.push(`/task/${t.taskId}`)}
+              onEventPress={(e) => openEvent(e.eventId, e._repeatOccurrence ?? null)}
+              onTaskPress={(t) => openTask(t.taskId)}
             />
           )}
           {viewIndex === 2 && (
@@ -278,8 +328,8 @@ export default function CalendarScreen() {
               date={currentDate}
               events={expandedEvents}
               tasks={tasks}
-              onEventPress={(e) => router.push(`/event/${e.eventId}`)}
-              onTaskPress={(t) => router.push(`/task/${t.taskId}`)}
+              onEventPress={(e) => openEvent(e.eventId, e._repeatOccurrence ?? null)}
+              onTaskPress={(t) => openTask(t.taskId)}
             />
           )}
         </Animated.View>
@@ -302,11 +352,11 @@ export default function CalendarScreen() {
         onAddPress={handleAddFromDay}
         onEventPress={(e) => {
           setShowDaySheet(false);
-          router.push(`/event/${e.eventId}`);
+          openEvent(e.eventId, e._repeatOccurrence ?? null);
         }}
         onTaskPress={(t) => {
           setShowDaySheet(false);
-          router.push(`/task/${t.taskId}`);
+          openTask(t.taskId);
         }}
       />
 
@@ -357,14 +407,14 @@ export default function CalendarScreen() {
                 }}
               >
                 {i === viewIndex ? (
-                  <Icon source="check" size={16} color="#4A90D9" />
+                  <Icon source="check" size={16} color={theme.colors.primary} />
                 ) : (
                   <View style={styles.viewDropdownSpacer} />
                 )}
                 <Text
                   style={[
                     styles.viewDropdownText,
-                    { color: i === viewIndex ? "#4A90D9" : theme.colors.onSurface },
+                    { color: i === viewIndex ? theme.colors.primary : theme.colors.onSurface },
                   ]}
                 >
                   {v}

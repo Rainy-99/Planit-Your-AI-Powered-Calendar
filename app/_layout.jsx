@@ -14,7 +14,8 @@ import { useTaskStore } from '../store/taskStore';
 import { subscribeAuthState } from '../services/auth';
 import { getOrCreateGuestId } from '../lib/guestId';
 import { LightTheme, DarkTheme } from '../constants/theme';
-
+import EventDetailSheet from '../components/sheets/EventDetailSheet';
+import TaskDetailSheet from '../components/sheets/TaskDetailSheet';
 LogBox.ignoreLogs([
   'expo-notifications: Android Push notifications',
   '`expo-notifications` functionality is not fully supported in Expo Go',
@@ -50,7 +51,7 @@ export default function RootLayout() {
   }, []);
 
   return (
-    <GestureHandlerRootView style={styles.root}>
+    <GestureHandlerRootView style={[styles.root, { backgroundColor: theme.colors.background }]}>
       <BottomSheetModalProvider>
         <PaperProvider theme={theme}>
           <StatusBar style={darkMode ? 'light' : 'dark'} />
@@ -62,6 +63,9 @@ export default function RootLayout() {
             <Stack.Screen name="login"    options={{ presentation: 'modal' }} />
             <Stack.Screen name="register" options={{ presentation: 'modal' }} />
           </Stack>
+          {/* Global detail sheets — mounted once, driven by useDetailSheetStore */}
+          <EventDetailSheet />
+          <TaskDetailSheet />
         </PaperProvider>
       </BottomSheetModalProvider>
     </GestureHandlerRootView>
